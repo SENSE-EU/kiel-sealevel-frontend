@@ -60,17 +60,6 @@ const LOCAL_PACKAGES: Record<string, ScenePackage> = {
         ],
       },
     },
-    // The local content still uses the generic placeholder anchors. Chapter 3 (the bubble curtain and
-    // hotspots 5 and 6) isn't built yet, so those stay unmapped and are hidden.
-    anchorAliases: {
-      vp_1: 'vp_pile',
-      vp_2: 'vp_casing',
-      vp_3: 'vp_survey',
-      hs_1: 'hs_pile',
-      hs_2: 'hs_corrosion',
-      hs_3: 'hs_survey',
-      hs_4: 'hs_lifting',
-    },
   },
 };
 

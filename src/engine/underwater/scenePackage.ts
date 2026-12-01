@@ -51,8 +51,6 @@ export interface ScenePackage {
   detail: { file: string; objects: string[]; radius: number }[];
   /** The chapter subjects the light gathers on: anchor node and radius in metres. */
   focus: [anchor: string, radius: number][];
-  /** Content anchor names mapped to this model's nodes, for content written against other names. */
-  anchorAliases?: Record<string, string>;
   /** The dissolving fill at an open casing, shown at its hotspot. */
   plume?: PlumeConfig;
   /** A survey AUV flying lanes over one chapter, featured at its hotspot. */
