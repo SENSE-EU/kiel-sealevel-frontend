@@ -13,17 +13,20 @@ const placeholderBody: Localised = {
 };
 
 interface MockHotspot {
+  anchor?: string;
   title: Localised;
   body?: Localised;
   video?: boolean;
 }
+
+type MockViewpoint = Localised & { anchor?: string };
 
 interface MockScene {
   slug: string;
   title: Localised;
   teaser: Localised;
   credits?: Localised;
-  viewpoints: Localised[];
+  viewpoints: MockViewpoint[];
   hotspots: MockHotspot[];
 }
 
@@ -45,9 +48,18 @@ const scenes: MockScene[] = [
       en: '3D model: placeholder · Text: SENSE project',
     },
     viewpoints: [
-      { de: 'Über einem Munitionshaufen', en: 'Above a munition pile' },
-      { de: 'Nahaufnahme einer Granathülle', en: 'Close on a single casing' },
       {
+        anchor: 'vp_pile',
+        de: 'Über einem Munitionshaufen',
+        en: 'Above a munition pile',
+      },
+      {
+        anchor: 'vp_casing',
+        de: 'Nahaufnahme einer Granathülle',
+        en: 'Close on a single casing',
+      },
+      {
+        anchor: 'vp_survey',
         de: 'Ein Vermessungsfahrzeug im Einsatz',
         en: 'A survey vehicle at work',
       },
@@ -55,6 +67,7 @@ const scenes: MockScene[] = [
     ],
     hotspots: [
       {
+        anchor: 'hs_pile',
         title: { de: 'Was hier unten liegt', en: "What's down here" },
         body: {
           de: placeholderBody.de,
@@ -62,6 +75,7 @@ const scenes: MockScene[] = [
         },
       },
       {
+        anchor: 'hs_corrosion',
         title: { de: 'Es bleibt nicht dicht', en: "It doesn't stay sealed" },
         video: true,
         body: {
@@ -69,8 +83,14 @@ const scenes: MockScene[] = [
           en: 'The casings are rusting through. As they corrode, the sunken munitions release harmful substances into the water and sediment, year after year — a danger to marine life, plants and possibly people. The threat is no longer only an explosion; it is slow, spreading contamination.',
         },
       },
-      { title: { de: 'Finden', en: 'Finding it' } },
-      { title: { de: 'Bergen', en: 'Lifting it out' } },
+      {
+        anchor: 'hs_survey',
+        title: { de: 'Finden', en: 'Finding it' },
+      },
+      {
+        anchor: 'hs_lifting',
+        title: { de: 'Bergen', en: 'Lifting it out' },
+      },
       {
         title: {
           de: 'Das Meer bei der Arbeit schützen',
@@ -126,7 +146,7 @@ const scenes: MockScene[] = [
 function buildScene(mock: MockScene, locale: Locale): Scene {
   const hotspots = mock.hotspots.map((h, index): Hotspot => ({
     id: `${mock.slug}-hs-${index + 1}`,
-    anchor: `hs_${index + 1}`,
+    anchor: h.anchor ?? `hs_${index + 1}`,
     order: index + 1,
     title: h.title[locale],
     body: paragraph((h.body ?? placeholderBody)[locale]),
@@ -160,7 +180,7 @@ function buildScene(mock: MockScene, locale: Locale): Scene {
     viewpoints: mock.viewpoints.map((label, index) => ({
       id: `${mock.slug}-vp-${index + 1}`,
       name: label.en,
-      anchor: `vp_${index + 1}`,
+      anchor: label.anchor ?? `vp_${index + 1}`,
       order: index + 1,
       label: label[locale],
     })),
