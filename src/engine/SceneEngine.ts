@@ -73,8 +73,6 @@ export class SceneEngine {
   private readonly highlight: AnchorHighlight;
   private look: SceneLook;
   private theme: SceneTheme;
-  /** Content anchor names mapped to model nodes, for scenes delivered with their own names. */
-  private aliases: Record<string, string> = {};
   private readonly reducedMotion: boolean;
   private readonly sway = new Vector3();
   private readonly resizeObserver: ResizeObserver;
@@ -150,7 +148,6 @@ export class SceneEngine {
         }
         this.look = loaded.look;
         this.model = loaded.root;
-        this.aliases = local.anchorAliases ?? {};
         this.applyLook();
         return this.anchorNames();
       } catch (error) {
@@ -194,14 +191,14 @@ export class SceneEngine {
     return this.anchorNames();
   }
 
-  /** Every node name in the model, plus the aliases that resolve to one. */
+  /** Every node name in the model. CMS anchors refer to these names directly. */
   private anchorNames() {
     const names = new Set<string>();
     this.model?.traverse((node) => {
-      if (node.name) names.add(node.name);
+      if (node.name) {
+        names.add(node.name);
+      }
     });
-    for (const [alias, node] of Object.entries(this.aliases))
-      if (names.has(node)) names.add(alias);
     return names;
   }
 
@@ -332,7 +329,7 @@ export class SceneEngine {
   }
 
   private anchor(name: string) {
-    return this.model?.getObjectByName(this.aliases[name] ?? name) ?? null;
+    return this.model?.getObjectByName(name) ?? null;
   }
 
   /** A node's `<name>_<suffix>` partner, wherever it sits in the model. */
