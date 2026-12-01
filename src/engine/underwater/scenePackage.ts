@@ -51,8 +51,6 @@ export interface ScenePackage {
   detail: { file: string; objects: string[]; radius: number }[];
   /** The chapter subjects the light gathers on: anchor node and radius in metres. */
   focus: [anchor: string, radius: number][];
-  /** Content anchor names mapped to this model's nodes, for content written against other names. */
-  anchorAliases?: Record<string, string>;
   /** The dissolving fill at an open casing, shown at its hotspot. */
   plume?: PlumeConfig;
   /** A survey AUV flying lanes over one chapter, featured at its hotspot. */
@@ -116,8 +114,9 @@ export async function loadScenePackage(
   const { loader, dispose: disposeLoader } = createLoader(renderer);
   const load = (file: string, progress?: (fraction: number) => void) =>
     loader.loadAsync(pkg.root + file, (event) => {
-      if (progress && event.lengthComputable)
+      if (progress && event.lengthComputable) {
         progress(event.loaded / event.total);
+      }
     });
   const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
 
@@ -303,7 +302,13 @@ export async function loadScenePackage(
 
   const findObject = (name: string) => root.getObjectByName(name) ?? null;
 
-  const base = await load(pkg.base, onProgress);
+  let base;
+  try {
+    base = await load(pkg.base, onProgress);
+  } catch (error) {
+    disposeLoader();
+    throw error;
+  }
   root.add(base.scene);
   prepare(base.scene);
 

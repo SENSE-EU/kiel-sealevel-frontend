@@ -36,18 +36,21 @@ and a herring school) and `effects.ts`, two labelled "made visible" layers tied 
 
 The labels are written in the page language (set from React with `SceneEngine.setLocale`).
 
-The package files live in `public/local/scenes/<slug>/` and ship with the build; when they are there, the app
-uses them for that scene instead of the CMS model, and falls back to the CMS model when they are not. The files and
-settings for each package are listed in `src/engine/underwater/localPackages.ts`. The S1 files (`seabed_scene.glb`,
+The package files live in `public/local/scenes/<slug>/` and ship with the build as fallbacks for a missing or failed
+CMS model. A CMS model must be a self-contained GLB, including everything needed for its scene; the frontend never
+mixes it with local chapters, vegetation, detail packs or effects. The files and settings for each fallback package
+are listed in `src/engine/underwater/localPackages.ts`. The S1 files (`seabed_scene.glb`,
 `chapter_mine.glb`, `vegetation.glb`, `vegetation_instances.json`, `detail_mine.glb`, `detail_casing.glb` and
 `tex/T_Turf_*.webp`) are committed in `public/local/scenes/munitions/` for the demo, as an exception to the no-GLB
 rule in `.gitignore`. To take a new delivery, copy those files over the old ones and compare against the viewer in
 the delivery (`python -m http.server` in its folder) before shipping.
 
-The local content still uses the placeholder anchors (`vp_1`, `hs_1` and so on), so the package maps them to the
-model's names. Chapter 3 (the bubble curtain, hotspots 5 and 6) isn't built yet, so those stay hidden. Before
-this goes to production, the CMS needs a way to hold a multi-file scene, and the CMS content should use the
-model's own anchor names.
+The CMS uses the model's node names directly; the frontend does not translate aliases. For the current local
+munitions package, example model nodes include `vp_pile`, `vp_casing`, `vp_survey`, `hs_pile`, `hs_corrosion`,
+`hs_survey` and `hs_lifting`. Other named nodes can be referenced directly. Existing generic CMS anchor values must
+be updated to matching model names before deployment. The bubble curtain and MUNIMAR CMS values must be confirmed
+with the 3D/content owners before those hotspots can appear. The 3D team must deliver every scene as one GLB with
+its geometry, textures and named anchors embedded before it is uploaded to the CMS.
 
 The built-in scenes (`src/engine/placeholderScene.ts`) use `vp_1` to `vp_4` for viewpoints and `hs_1` to `hs_6` for
 hotspots. The landing page shows a still (`public/hero/`), not a live scene.

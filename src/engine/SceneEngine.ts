@@ -73,8 +73,6 @@ export class SceneEngine {
   private readonly highlight: AnchorHighlight;
   private look: SceneLook;
   private theme: SceneTheme;
-  /** Content anchor names mapped to model nodes, for scenes delivered with their own names. */
-  private aliases: Record<string, string> = {};
   private readonly reducedMotion: boolean;
   private readonly sway = new Vector3();
   private readonly resizeObserver: ResizeObserver;
@@ -121,21 +119,50 @@ export class SceneEngine {
   }
 
   /**
-   * Loads the model, or the built-in scene when there is none or it fails, and resolves to the names
-   * of every node in it, for checking CMS anchors against. In development a local 3D team package for
-   * the scene, when its files are present, takes the place of the CMS model.
+   * Loads the CMS's self-contained GLB first, then the local multi-file package and finally the built-in scene.
+   * Resolves to every model node name for checking CMS anchors.
    */
   async load(
     source: ModelSource | null,
     onProgress: (fraction: number) => void,
   ): Promise<Set<string>> {
+    if (source) {
+      try {
+        const model = await loadModel(source.url, this.renderer, onProgress);
+        checkBudget(model, source.sizeBytes);
+        if (this.disposed) {
+          disposeObject(model);
+          return new Set();
+        }
+        this.look.dispose();
+        this.look = proceduralLook(this.scene, this.theme, false);
+        this.model = model;
+        this.scene.add(model);
+        model.updateWorldMatrix(true, true);
+        return this.anchorNames();
+      } catch (error) {
+        console.error(
+          '[scene] CMS model failed to load, using the local fallback scene',
+          error,
+        );
+        if (this.disposed) {
+          return new Set();
+        }
+      }
+    }
+
     const local = await findLocalPackage(this.slug);
-    if (local && !this.disposed) {
-      // The package brings its own water and light.
+    if (this.disposed) {
+      return new Set();
+    }
+    if (local) {
       this.look.dispose();
       try {
-        // Only scenes with a package need the underwater code, so it loads on demand.
+        // Only fallback packages need the underwater code, so it loads on demand.
         const { loadScenePackage } = await import('./underwater/scenePackage');
+        if (this.disposed) {
+          return new Set();
+        }
         const loaded = await loadScenePackage(
           local,
           this.renderer,
@@ -146,19 +173,19 @@ export class SceneEngine {
         );
         if (this.disposed) {
           loaded.look.dispose();
+          this.scene.remove(loaded.root);
+          disposeObject(loaded.root);
           return new Set();
         }
         this.look = loaded.look;
         this.model = loaded.root;
-        this.aliases = local.anchorAliases ?? {};
         this.applyLook();
         return this.anchorNames();
       } catch (error) {
         console.error(
-          '[scene] Local scene package failed to load, using the CMS model',
+          '[scene] Local scene package failed to load, using the fallback scene',
           error,
         );
-        if (this.disposed) return new Set();
         const partial = this.scene.getObjectByName('scene-package');
         if (partial) {
           this.scene.remove(partial);
@@ -166,23 +193,18 @@ export class SceneEngine {
         }
         this.renderer.toneMapping = NoToneMapping;
         this.renderer.shadowMap.enabled = false;
+        if (this.disposed) {
+          return new Set();
+        }
         this.look = proceduralLook(this.scene, this.theme);
       }
     }
 
-    let model: Object3D | null = null;
-    if (source) {
-      try {
-        model = await loadModel(source.url, this.renderer, onProgress);
-        checkBudget(model, source.sizeBytes);
-      } catch (error) {
-        console.error(
-          '[scene] Model failed to load, using the fallback scene',
-          error,
-        );
-      }
+    if (this.disposed) {
+      return new Set();
     }
-    model ??= createPlaceholderScene(this.theme);
+
+    const model = createPlaceholderScene(this.theme);
 
     if (this.disposed) {
       disposeObject(model);
@@ -194,14 +216,14 @@ export class SceneEngine {
     return this.anchorNames();
   }
 
-  /** Every node name in the model, plus the aliases that resolve to one. */
+  /** Every node name in the model. CMS anchors refer to these names directly. */
   private anchorNames() {
     const names = new Set<string>();
     this.model?.traverse((node) => {
-      if (node.name) names.add(node.name);
+      if (node.name) {
+        names.add(node.name);
+      }
     });
-    for (const [alias, node] of Object.entries(this.aliases))
-      if (names.has(node)) names.add(alias);
     return names;
   }
 
@@ -332,7 +354,7 @@ export class SceneEngine {
   }
 
   private anchor(name: string) {
-    return this.model?.getObjectByName(this.aliases[name] ?? name) ?? null;
+    return this.model?.getObjectByName(name) ?? null;
   }
 
   /** A node's `<name>_<suffix>` partner, wherever it sits in the model. */
@@ -519,8 +541,14 @@ export class SceneEngine {
 }
 
 /** The built-in environment, as a look. */
-function proceduralLook(scene: Scene, theme: SceneTheme): SceneLook {
-  const environment = createEnvironment(scene, theme);
+function proceduralLook(
+  scene: Scene,
+  theme: SceneTheme,
+  includePlaceholderObjects = true,
+): SceneLook {
+  const environment = createEnvironment(scene, theme, {
+    includePlaceholderObjects,
+  });
   return {
     update: (seconds) => environment.update(seconds),
     dispose: () => environment.dispose(),

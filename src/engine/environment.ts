@@ -177,8 +177,14 @@ function createBubbles() {
   };
 }
 
-/** Murky water, light from above, drifting particles, fish, and bubbles over the munitions pile. */
-export function createEnvironment(scene: Scene, theme: SceneTheme) {
+/** Murky water, light from above, drifting particles and optional placeholder fish and bubbles. */
+export function createEnvironment(
+  scene: Scene,
+  theme: SceneTheme,
+  {
+    includePlaceholderObjects = true,
+  }: { includePlaceholderObjects?: boolean } = {},
+) {
   const background = verticalGradient(theme.skyTop, theme.skyBottom);
   scene.background = background;
   scene.fog = new FogExp2(theme.fog, 0.05);
@@ -186,7 +192,7 @@ export function createEnvironment(scene: Scene, theme: SceneTheme) {
   const group = new Group();
   const sun = new DirectionalLight(theme.sun, 1.8);
   sun.position.set(2, 20, 6);
-  const fish = createFish(theme);
+  const fish = includePlaceholderObjects ? createFish(theme) : null;
   const particles = pointCloud(
     260,
     () => [
@@ -201,15 +207,20 @@ export function createEnvironment(scene: Scene, theme: SceneTheme) {
       opacity: 0.5,
     }),
   );
-  const bubbles = theme.kind === 'munitions' ? createBubbles() : null;
+  const bubbles =
+    includePlaceholderObjects && theme.kind === 'munitions'
+      ? createBubbles()
+      : null;
 
   group.add(
     new HemisphereLight(theme.sun, theme.floor, 1.5),
     sun,
     createLightShafts(theme),
-    fish.mesh,
     particles,
   );
+  if (fish) {
+    group.add(fish.mesh);
+  }
   if (bubbles) group.add(bubbles.bubbles);
   scene.add(group);
 
@@ -217,7 +228,7 @@ export function createEnvironment(scene: Scene, theme: SceneTheme) {
     update(seconds: number) {
       particles.rotation.y = seconds * 0.008;
       particles.position.y = Math.sin(seconds * 0.15) * 0.25;
-      fish.update(seconds);
+      fish?.update(seconds);
       bubbles?.update(seconds);
     },
     dispose() {

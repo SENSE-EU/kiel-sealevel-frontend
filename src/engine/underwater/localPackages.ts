@@ -1,8 +1,8 @@
 import type { ScenePackage } from './scenePackage';
 
 /**
- * 3D team deliveries served with the app until the CMS can hold a multi-file scene. The files live in
- * `public/local/scenes/<slug>/`; when they are there, the app uses them for that scene instead of the CMS model.
+ * 3D team multi-file fallback scenes. Their chapters, vegetation, detail and effects live in
+ * `public/local/scenes/<slug>/` and load only when the CMS's self-contained GLB is unavailable.
  */
 const LOCAL_PACKAGES: Record<string, ScenePackage> = {
   // S1 seabed viewer, version of 25 Nov 2026: the dump site and, 20 m away, the moored mine.
@@ -59,17 +59,6 @@ const LOCAL_PACKAGES: Record<string, ScenePackage> = {
           'Schall, sichtbar gemacht · kartiert den Meeresboden',
         ],
       },
-    },
-    // The local content still uses the generic placeholder anchors. Chapter 3 (the bubble curtain and
-    // hotspots 5 and 6) isn't built yet, so those stay unmapped and are hidden.
-    anchorAliases: {
-      vp_1: 'vp_pile',
-      vp_2: 'vp_casing',
-      vp_3: 'vp_survey',
-      hs_1: 'hs_pile',
-      hs_2: 'hs_corrosion',
-      hs_3: 'hs_survey',
-      hs_4: 'hs_lifting',
     },
   },
 };
