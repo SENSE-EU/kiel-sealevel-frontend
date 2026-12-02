@@ -21,9 +21,16 @@ export type LinkNode = LinkNodeDto;
 export type InlineNode = InlineNodeDto;
 export type BlockNode = BlockNodeDto;
 export type Viewpoint = ViewpointDto;
-export type Hotspot = HotspotDto;
 export type SceneSummary = SceneSummaryDto;
+export type Hotspot = HotspotDto;
 export type Scene = SceneDetailDto;
+/** One picture or video on a hotspot card. */
+export interface CardMedia {
+  kind: 'image' | 'video';
+  url: string;
+  alt: string;
+  caption?: string;
+}
 
 export interface ContentSource {
   listScenes(locale: Locale, signal?: AbortSignal): Promise<SceneSummary[]>;

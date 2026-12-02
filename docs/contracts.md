@@ -44,13 +44,15 @@ settings for each package are listed in `src/engine/underwater/localPackages.ts`
 rule in `.gitignore`. To take a new delivery, copy those files over the old ones and compare against the viewer in
 the delivery (`python -m http.server` in its folder) before shipping.
 
-The local content still uses the placeholder anchors (`vp_1`, `hs_1` and so on), so the package maps them to the
-model's names. Chapter 3 (the bubble curtain, hotspots 5 and 6) isn't built yet, so those stay hidden. Before
-this goes to production, the CMS needs a way to hold a multi-file scene, and the CMS content should use the
-model's own anchor names.
+The CMS uses the model's node names directly; the frontend does not translate aliases. For the current local
+munitions package, example model nodes include `vp_pile`, `vp_casing`, `vp_survey`, `hs_pile`, `hs_corrosion`,
+`hs_survey` and `hs_lifting`. Other named nodes can be referenced directly. Existing generic CMS anchor values must
+be updated to matching model names before deployment. The bubble curtain and MUNIMAR CMS values must be confirmed
+with the 3D/content owners before those hotspots can appear. Before this goes to production, the CMS needs a way to
+hold a multi-file scene.
 
 The built-in scenes (`src/engine/placeholderScene.ts`) use `vp_1` to `vp_4` for viewpoints and `hs_1` to `hs_6` for
-hotspots. The first viewpoint is also the landing page's backdrop view.
+hotspots. The landing page shows a still (`public/hero/`), not a live scene.
 
 ## Model budget (reference phone)
 
@@ -62,8 +64,8 @@ Going over logs a console warning but still loads. Bought assets never go in thi
 
 The app uses the CMS's read-only public API (see `docs/public-api.md` in kiel-sealevel-cms), on its own origin:
 
-| Request                                  | Used for                       |
-| ---------------------------------------- | ------------------------------ |
+| Request                                      | Used for                       |
+| -------------------------------------------- | ------------------------------ |
 | `GET /cms/api/public/scenes?locale=de`       | Scene list (`SceneSummaryDto`) |
 | `GET /cms/api/public/scenes/:slug?locale=en` | One scene (`SceneDetailDto`)   |
 
@@ -79,6 +81,9 @@ result, so the frontend still builds without the CMS repo.
 Notes:
 
 - **Image alt text** comes from the media file's `alternativeText` in the Media Library.
+- **Card media** is a gallery (swipe on touch, arrows with a mouse): the hotspot's `video` first, if it has one,
+  then its `images` in the order set in the CMS. `image` (the first of `images`) is only read when `images` is
+  empty (`src/content/media.ts`).
 - **`body`** is a Blocks field. A plain text string also renders, but Markdown would show as raw text.
 - **`model`** empty means the built-in fallback scene is used.
 - **`credits`** shows at the bottom of the scene's points-of-interest menu (top right), when it isn't empty.

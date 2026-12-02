@@ -8,7 +8,7 @@
   "landing": {
     "kicker": "Kiel · 3D",
     "heading": "Dive into Kiel's waters",
-    "intro": "Three underwater stories from the fjord — munitions on the seabed, a warming seagrass meadow, and the stone reefs that were taken away.",
+    "intro": "Discover three underwater scenes from Kiel Fjord: ammunition on the seafloor, a seagrass meadow changing in response to rising temperatures, and rocky reefs that were once removed for their stone.",
     "choose": "Choose a scene to dive in",
     "empty": "No scenes are available yet."
   },
@@ -27,7 +27,7 @@
     "noWebgl": "3D isn't available on this device. You can still read everything from the list of points of interest."
   },
   "scene": {
-    "canvasLabel": "3D underwater scene. Drag or use the arrow keys to look around.",
+    "canvasLabel": "3D underwater scene. Drag to move around, scroll or pinch to zoom. The arrow keys and + / − work too.",
     "back": "All scenes",
     "hotspots": "Points of interest",
     "openHotspot": "Open: {{title}}",
@@ -40,6 +40,10 @@
     "hotspotNumber": "Point {{number}} / {{total}}",
     "mediaImage": "Image",
     "mediaVideo": "Video",
+    "media": "Pictures and videos",
+    "mediaPosition": "{{number}} of {{total}}",
+    "previousMedia": "Previous picture",
+    "nextMedia": "Next picture",
     "playVideo": "Play video",
     "pauseVideo": "Pause video",
     "overview": "Overview",
