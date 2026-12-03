@@ -1,5 +1,5 @@
 import { MathUtils, PerspectiveCamera, Quaternion, Vector3 } from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   CameraRig,
   DEFAULT_PIVOT_DISTANCE,
@@ -8,10 +8,15 @@ import {
   ZOOM_OUT_LIMIT,
 } from './CameraRig';
 
-function setup() {
+function setup(onManualInput?: () => void) {
   const input = Object.assign(new EventTarget(), { setPointerCapture() {} });
   const camera = new PerspectiveCamera();
-  const rig = new CameraRig(camera, input as unknown as HTMLElement, false);
+  const rig = new CameraRig(
+    camera,
+    input as unknown as HTMLElement,
+    false,
+    onManualInput,
+  );
   const pose = {
     position: new Vector3(1, 2, 3),
     orientation: new Quaternion(),
@@ -35,6 +40,40 @@ const degreesFromForward = (camera: PerspectiveCamera) =>
   MathUtils.radToDeg(camera.quaternion.angleTo(new Quaternion()));
 
 describe('CameraRig', () => {
+  it('hands off scripted framing on drag, pinch, wheel, or a camera key', () => {
+    const takeOver = vi.fn();
+    const { fire } = setup(takeOver);
+    fire('pointerdown', { clientX: 0, clientY: 0, pointerId: 1 });
+    expect(takeOver).not.toHaveBeenCalled();
+    fire('pointermove', { clientX: 30, clientY: 0, pointerId: 1 });
+    expect(takeOver).toHaveBeenCalledTimes(1);
+    fire('pointerdown', { clientX: 60, clientY: 0, pointerId: 2 });
+    fire('pointermove', { clientX: 80, clientY: 0, pointerId: 2 });
+    expect(takeOver).toHaveBeenCalledTimes(2);
+    fire('wheel', { deltaY: -100, deltaMode: 0 });
+    expect(takeOver).toHaveBeenCalledTimes(3);
+    for (const [index, key] of ['ArrowLeft', '+', '=', '-'].entries()) {
+      fire('keydown', { key });
+      expect(takeOver).toHaveBeenCalledTimes(index + 4);
+    }
+  });
+
+  it('keeps rendering during a gesture and while its zoom settles', () => {
+    const { rig, fire, settle } = setup();
+    expect(rig.isMoving).toBe(false);
+    fire('pointerdown', { clientX: 0, clientY: 0, pointerId: 1 });
+    fire('pointerdown', { clientX: 100, clientY: 0, pointerId: 2 });
+    fire('pointercancel', { pointerId: 2 });
+    expect(rig.isMoving).toBe(true);
+    fire('lostpointercapture', { pointerId: 1 });
+    expect(rig.isMoving).toBe(false);
+
+    fire('wheel', { deltaY: -100, deltaMode: 0 });
+    expect(rig.isMoving).toBe(true);
+    settle();
+    expect(rig.isMoving).toBe(false);
+  });
+
   describe('at a viewpoint', () => {
     // The setup pose has no pivot, so the camera circles the point straight ahead of it.
     const ahead = new Vector3(1, 2, 3 - DEFAULT_PIVOT_DISTANCE);

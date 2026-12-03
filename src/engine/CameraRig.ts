@@ -65,11 +65,13 @@ export class CameraRig {
   private readonly right = new Vector3();
   private readonly offset = new Vector3();
   private readonly removeListeners: () => void;
+  private dragging = false;
 
   constructor(
     private readonly camera: PerspectiveCamera,
     input: HTMLElement,
     private readonly reducedMotion: boolean,
+    private readonly onManualInput?: () => void,
   ) {
     this.removeListeners = this.listen(input);
   }
@@ -109,6 +111,18 @@ export class CameraRig {
       this.position.copy(pose.position);
       this.base.copy(pose.orientation);
     }
+  }
+
+  get isMoving() {
+    const tolerance = 0.001;
+    return (
+      this.dragging ||
+      this.position.distanceToSquared(this.goal.position) > 0.000001 ||
+      1 - Math.abs(this.base.dot(this.goal.orientation)) > 0.000001 ||
+      Math.abs(this.orbit.pitch - this.orbitGoal.pitch) > tolerance ||
+      Math.abs(this.orbit.yaw - this.orbitGoal.yaw) > tolerance ||
+      Math.abs(this.orbit.zoom - this.orbitGoal.zoom) > tolerance
+    );
   }
 
   update(deltaSeconds: number) {
@@ -186,12 +200,14 @@ export class CameraRig {
 
     const onDown = (event: PointerEvent) => {
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      this.dragging = true;
       input.setPointerCapture(event.pointerId);
       lastSpread = spread();
     };
     const onMove = (event: PointerEvent) => {
       const last = pointers.get(event.pointerId);
       if (!last) return;
+      this.onManualInput?.();
       const point = { x: event.clientX, y: event.clientY };
       if (pointers.size === 1) {
         // The scene follows the finger, so the camera turns the opposite way.
@@ -210,11 +226,13 @@ export class CameraRig {
     };
     const onUp = (event: PointerEvent) => {
       pointers.delete(event.pointerId);
+      this.dragging = pointers.size > 0;
       lastSpread = spread();
     };
     const onWheel = (event: WheelEvent) => {
       // Stops the page zooming on a trackpad pinch, too.
       event.preventDefault();
+      this.onManualInput?.();
       const lines =
         event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
       const delta = MathUtils.clamp(event.deltaY * lines, -200, 200);
@@ -225,11 +243,13 @@ export class CameraRig {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === '+' || event.key === '=') {
         event.preventDefault();
+        this.onManualInput?.();
         this.zoomBy(KEY_ZOOM);
         return;
       }
       if (event.key === '-') {
         event.preventDefault();
+        this.onManualInput?.();
         this.zoomBy(1 / KEY_ZOOM);
         return;
       }
@@ -241,6 +261,7 @@ export class CameraRig {
       }[event.key];
       if (!step) return;
       event.preventDefault();
+      this.onManualInput?.();
       this.nudge(step[0]!, step[1]!);
     };
 
@@ -248,6 +269,7 @@ export class CameraRig {
     input.addEventListener('pointermove', onMove);
     input.addEventListener('pointerup', onUp);
     input.addEventListener('pointercancel', onUp);
+    input.addEventListener('lostpointercapture', onUp);
     input.addEventListener('wheel', onWheel, { passive: false });
     input.addEventListener('keydown', onKey);
     return () => {
@@ -255,6 +277,7 @@ export class CameraRig {
       input.removeEventListener('pointermove', onMove);
       input.removeEventListener('pointerup', onUp);
       input.removeEventListener('pointercancel', onUp);
+      input.removeEventListener('lostpointercapture', onUp);
       input.removeEventListener('wheel', onWheel);
       input.removeEventListener('keydown', onKey);
     };
