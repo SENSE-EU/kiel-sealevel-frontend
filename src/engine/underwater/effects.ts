@@ -783,10 +783,10 @@ export function createSurvey(
   const labelAt = new Vector3();
 
   return {
-    startShot(anchor: string) {
+    startShot(anchor: string, reducedMotion: boolean) {
       if (anchor !== config.hotspot || !shot) return false;
       waitingForArrival = false;
-      shot.start();
+      shot.start(reducedMotion);
       return true;
     },
     updateShot(seconds: number, delta: number) {

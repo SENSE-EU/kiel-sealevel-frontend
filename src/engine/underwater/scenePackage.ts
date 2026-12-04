@@ -627,8 +627,8 @@ export async function loadScenePackage(
       plume?.focus(anchor);
       survey?.focus(anchor);
     },
-    startCameraShot(anchor) {
-      if (!survey?.startShot(anchor)) return false;
+    startCameraShot(anchor, reducedMotion) {
+      if (!survey?.startShot(anchor, reducedMotion)) return false;
       if (surveyChapter)
         for (const pack of pkg.detail) loadDetailIfIn(pack, surveyChapter);
       return true;
