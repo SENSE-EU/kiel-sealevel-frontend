@@ -234,15 +234,13 @@ vec3 causticLight(vec3 wp) {
   return pattern * poolMul * mix(uFocusFloor, uFocusBoost, hf);
 }`;
 
-// Caustics modulate the sun itself, evaluated once before the light loop, so shadowed areas get none.
+// Apply the water's sunlight multiplier before Three's directional shadow test.
 const DIRECTIONAL_HOOK =
   'getDirectionalLightInfo( directionalLight, directLight );';
-const LIGHTS_WITH_CAUSTICS =
-  'vec3 gCaustic = causticLight( vWPos );\n' +
-  ShaderChunk.lights_fragment_begin.replace(
-    DIRECTIONAL_HOOK,
-    `${DIRECTIONAL_HOOK}\n\t\tdirectLight.color *= gCaustic;`,
-  );
+const LIGHTS_WITH_CAUSTICS = ShaderChunk.lights_fragment_begin.replace(
+  DIRECTIONAL_HOOK,
+  `${DIRECTIONAL_HOOK}\n\t\tdirectLight.color *= waterSunlight;`,
+);
 if (!ShaderChunk.lights_fragment_begin.includes(DIRECTIONAL_HOOK))
   console.warn('[scene] Caustics: the light chunk hook was not found');
 
@@ -447,6 +445,8 @@ export interface WaterizeOptions {
   fishLength?: number;
   /** The sea floor: close-up sand grain, shell hash and the algal turf. */
   sand?: boolean;
+  /** The primitive provides a scalar `_SUN_OCCLUSION` vertex mask. */
+  sunOcclusion?: boolean;
 }
 
 /**
@@ -469,11 +469,16 @@ export function waterize(
     wiggle = 0,
     fishLength = 0.055,
     sand = false,
+    sunOcclusion = false,
   }: WaterizeOptions = {},
 ) {
   const uSway = { value: sway };
   const uWiggle = { value: wiggle };
   const uFishLen = { value: fishLength };
+  const occlusionVarying = sunOcclusion ? 'varying float vSunOcclusion;' : '';
+  const sunVisibility = sunOcclusion
+    ? ' * (1.0 - clamp(vSunOcclusion, 0.0, 1.0))'
+    : '';
   material.dithering = true;
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
     const data = material.userData as WaterMaterialData;
@@ -488,7 +493,9 @@ export function waterize(
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vWPos; varying vec3 vWN;\nuniform float uTime, uSway, uWiggle, uFishLen;',
+        `#include <common>\nvarying vec3 vWPos;\nuniform float uTime, uSway, uWiggle, uFishLen;
+        ${occlusionVarying}
+        ${sunOcclusion ? 'attribute float _sun_occlusion;' : ''}`,
       )
       .replace(
         '#include <begin_vertex>',
@@ -519,15 +526,19 @@ export function waterize(
           wp4 = instanceMatrix * wp4;
         #endif
         vWPos = (modelMatrix * wp4).xyz;
-        vWN = normalize(mat3(modelMatrix) * objectNormal);`,
+        ${sunOcclusion ? 'vSunOcclusion = _sun_occlusion;' : ''}`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nvarying vec3 vWPos; varying vec3 vWN;\n${WATER_GLSL}
-        uniform float uPlumeK, uAlbFloor, uScanK; uniform vec3 uPlumeAxis; uniform vec4 uScan, uScanDir;`,
+        `#include <common>\nvarying vec3 vWPos;\n${WATER_GLSL}
+        uniform float uPlumeK, uAlbFloor, uScanK; uniform vec3 uPlumeAxis; uniform vec4 uScan, uScanDir;
+        ${occlusionVarying}`,
       )
-      .replace('#include <lights_fragment_begin>', LIGHTS_WITH_CAUSTICS);
+      .replace(
+        '#include <lights_fragment_begin>',
+        `vec3 waterSunlight = causticLight(vWPos)${sunVisibility};\n${LIGHTS_WITH_CAUSTICS}`,
+      );
     if (sand)
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <map_pars_fragment>', SAND_PARS_GLSL)
@@ -537,7 +548,7 @@ export function waterize(
       .replace('#include <map_fragment>', ALBEDO_FLOOR_GLSL)
       .replace('#include <opaque_fragment>', OUTGOING_GLSL);
   };
-  material.customProgramCacheKey = () =>
+  const programKey =
     wiggle > 0
       ? 'water-fish'
       : sway > 0
@@ -545,6 +556,8 @@ export function waterize(
         : sand
           ? 'water-sand'
           : 'water';
+  material.customProgramCacheKey = () =>
+    sunOcclusion ? `${programKey}-sun-occlusion` : programKey;
   material.needsUpdate = true;
 }
 

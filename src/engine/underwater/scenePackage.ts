@@ -168,6 +168,10 @@ export async function loadScenePackage(
 
   // The chapter-2 sea floor shares chapter 1's materials: patch each material once.
   const waterized = new WeakSet<MeshStandardMaterial>();
+  const occludedMaterials = new WeakMap<
+    MeshStandardMaterial,
+    MeshStandardMaterial
+  >();
   // The turf facing the camera is baked into the mine's maps; the shells only fringe the silhouette.
   const fuzzShells = phone ? 2 : 4;
 
@@ -287,7 +291,19 @@ export async function loadScenePackage(
       }
       mesh.receiveShadow = true;
       mesh.castShadow = !mesh.name.startsWith('ENV_');
-      const material = mesh.material as MeshStandardMaterial;
+      let material = mesh.material as MeshStandardMaterial;
+      const sunOcclusion =
+        mesh.geometry.getAttribute('_sun_occlusion')?.itemSize === 1;
+      if (sunOcclusion) {
+        // A glTF material can be shared by primitives with and without the mask.
+        let variant = occludedMaterials.get(material);
+        if (!variant) {
+          variant = material.clone();
+          occludedMaterials.set(material, variant);
+        }
+        material = variant;
+        mesh.material = material;
+      }
       for (const key of TEXTURE_KEYS)
         if (material[key]) material[key].anisotropy = maxAnisotropy;
       // The sea floor: the seabed chunks and the pile's sand mound, sharing one material.
@@ -296,7 +312,7 @@ export async function loadScenePackage(
         /^ENV_(Seabed(_c\d)?|PileMound)$/.test(mesh.name);
       if (!waterized.has(material)) {
         waterized.add(material);
-        waterize(material, uniforms, { sand });
+        waterize(material, uniforms, { sand, sunOcclusion });
       }
     });
     for (const proxy of fuzzProxies) makeShellFuzz(proxy);

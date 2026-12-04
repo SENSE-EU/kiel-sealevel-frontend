@@ -54,6 +54,12 @@ hold a multi-file scene.
 The built-in scenes (`src/engine/placeholderScene.ts`) use `vp_1` to `vp_4` for viewpoints and `hs_1` to `hs_6` for
 hotspots. The landing page shows a still (`public/hero/`), not a live scene.
 
+Underwater GLB primitives can carry a scalar `_SUN_OCCLUSION` vertex attribute. Use `0` on exposed surfaces,
+`1` where geometry blocks sunlight, and intermediate values at the transition. Bake or paint the mask on the
+base or chapter mesh. It attenuates direct sunlight, including animated caustics, with or without live shadows.
+Indirect lighting still uses the material's ambient occlusion map. Close-up packs keep the mask on the base geometry.
+Bake sunlight occlusion on receiving meshes too. The mine chapter seabed carries the shadow cast by the mine above it.
+
 ## Model budget (reference phone)
 
 GLB under 10 MB, under 100k triangles, textures up to 2K and compressed. Draco, meshopt and KTX2 are all supported.
