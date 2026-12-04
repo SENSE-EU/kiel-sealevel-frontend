@@ -27,6 +27,8 @@ const WHEEL_ZOOM = 0.0015;
 const PINCH_WHEEL_ZOOM = 0.01;
 const MOVE_SMOOTHING = 2.2;
 const ORBIT_SMOOTHING = 10;
+/** Limits automatic turns during viewpoint changes and scripted shots, in radians per second. */
+export const MAX_CAMERA_TURN_SPEED = MathUtils.degToRad(75);
 
 export interface CameraPose {
   position: Vector3;
@@ -128,7 +130,14 @@ export class CameraRig {
   update(deltaSeconds: number) {
     const move = 1 - Math.exp(-MOVE_SMOOTHING * deltaSeconds);
     this.position.lerp(this.goal.position, move);
-    this.base.slerp(this.goal.orientation, move);
+    const angle = this.base.angleTo(this.goal.orientation);
+    if (angle > 0) {
+      const turn = Math.min(
+        move,
+        (MAX_CAMERA_TURN_SPEED * deltaSeconds) / angle,
+      );
+      this.base.slerp(this.goal.orientation, turn);
+    }
 
     const ease = 1 - Math.exp(-ORBIT_SMOOTHING * deltaSeconds);
     this.orbit.yaw = MathUtils.lerp(this.orbit.yaw, this.orbitGoal.yaw, ease);

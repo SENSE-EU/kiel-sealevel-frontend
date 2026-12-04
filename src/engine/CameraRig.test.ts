@@ -200,6 +200,42 @@ describe('CameraRig', () => {
     expect(degreesFromForward(camera)).toBeLessThan(0.01);
   });
 
+  it.each([
+    [170, -170, 20],
+    [0, 179, 179],
+  ])(
+    'takes the shortest turn from %s° to %s° at a limited speed',
+    (start, end, expected) => {
+      const { camera, rig, pose } = setup();
+      const up = new Vector3(0, 1, 0);
+      const startOrientation = new Quaternion().setFromAxisAngle(
+        up,
+        MathUtils.degToRad(start),
+      );
+      const endOrientation = new Quaternion().setFromAxisAngle(
+        up,
+        MathUtils.degToRad(end),
+      );
+      rig.moveTo({ ...pose, orientation: startOrientation }, true);
+      rig.update(0);
+      rig.moveTo({ ...pose, orientation: endOrientation }, false);
+
+      const previous = camera.quaternion.clone();
+      const delta = 1 / 60;
+      let turn = 0;
+      let peakSpeed = 0;
+      for (let frame = 0; frame < 600; frame++) {
+        rig.update(delta);
+        const step = previous.angleTo(camera.quaternion);
+        peakSpeed = Math.max(peakSpeed, step / delta);
+        turn += step;
+        previous.copy(camera.quaternion);
+      }
+      expect(MathUtils.radToDeg(turn)).toBeCloseTo(expected, 2);
+      expect(MathUtils.radToDeg(peakSpeed)).toBeLessThanOrEqual(75.01);
+    },
+  );
+
   describe('at a hotspot', () => {
     function atHotspot() {
       const env = setup();

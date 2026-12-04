@@ -1,9 +1,12 @@
 import {
   MathUtils,
+  Matrix4,
+  Quaternion,
   Vector3,
   type CatmullRomCurve3,
   type PerspectiveCamera,
 } from 'three';
+import { MAX_CAMERA_TURN_SPEED } from '../CameraRig';
 
 const LEAD = 4.6;
 const FLYOVER = 3.2;
@@ -26,10 +29,12 @@ export function createSurveyShot(
   const profile = new Vector3();
   const centre = new Vector3();
   const goal = new Vector3();
-  const target = new Vector3();
   const from = new Vector3();
-  const fromTarget = new Vector3();
   const arrival = new Vector3();
+  const fromOrientation = new Quaternion();
+  const arrivalOrientation = new Quaternion();
+  const trackingOrientation = new Quaternion();
+  const view = new Matrix4();
 
   let closest = 0;
   let bestDistance = Infinity;
@@ -73,26 +78,26 @@ export function createSurveyShot(
   return {
     start(reducedMotion = false) {
       still = reducedMotion;
-      flight =
-        !still &&
-        Math.hypot(
-          camera.position.x - chapterCentre.x,
-          camera.position.z - chapterCentre.z,
-        ) > 10
-          ? FLYOVER
-          : 0;
       elapsed = hold = 0;
       running = true;
-      camera
-        .getWorldDirection(fromTarget)
-        .multiplyScalar(3)
-        .add(camera.position);
       from.copy(camera.position);
-      target.copy(fromTarget);
+      fromOrientation.copy(camera.quaternion);
       curve.getPointAt(startU, point);
       curve.getTangentAt(startU, heading).setY(0).normalize();
       side.set(-heading.z, 0, heading.x);
       arrival.copy(point).addScaledVector(behind(), fit(1.15));
+      arrivalOrientation.setFromRotationMatrix(
+        view.lookAt(arrival, mine, camera.up),
+      );
+      // Smoothstep's peak speed is 1.5 times its average speed.
+      const turnTime =
+        (1.5 * fromOrientation.angleTo(arrivalOrientation)) /
+        MAX_CAMERA_TURN_SPEED;
+      flight =
+        !still &&
+        Math.hypot(from.x - chapterCentre.x, from.z - chapterCentre.z) > 10
+          ? Math.max(FLYOVER, turnTime)
+          : 0;
     },
     /** Updates the camera and returns the synchronized position along the survey path. */
     update(delta: number): number | undefined {
@@ -107,12 +112,11 @@ export function createSurveyShot(
         const k = MathUtils.smoothstep(progress, 0, 1);
         camera.position.lerpVectors(from, arrival, k);
         camera.position.y += Math.sin(Math.PI * k) * 2.5;
-        camera.lookAt(
-          target.lerpVectors(
-            fromTarget,
-            mine,
-            MathUtils.smoothstep(progress, 0.2, 0.5),
-          ),
+        // A look-at point sliding past the moving camera can swing through the vertical.
+        camera.quaternion.slerpQuaternions(
+          fromOrientation,
+          arrivalOrientation,
+          k,
         );
         return u;
       }
@@ -144,8 +148,17 @@ export function createSurveyShot(
       goal.copy(centre).addScaledVector(direction, fit(radius));
       const blend = still ? 1 : 1 - Math.exp(-delta * (holding ? 1.6 : 2.2));
       camera.position.lerp(goal, blend);
-      target.lerp(centre, blend);
-      camera.lookAt(flight > 0 ? mine : target);
+      trackingOrientation.setFromRotationMatrix(
+        flight > 0
+          ? view.lookAt(camera.position, mine, camera.up)
+          : view.lookAt(goal, centre, camera.up),
+      );
+      if (still) camera.quaternion.copy(trackingOrientation);
+      else
+        camera.quaternion.rotateTowards(
+          trackingOrientation,
+          MAX_CAMERA_TURN_SPEED * delta,
+        );
       if (still || (hold > SETTLE && camera.position.distanceTo(goal) < 0.05))
         running = false;
       return u;
