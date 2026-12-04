@@ -1,4 +1,10 @@
-import { CatmullRomCurve3, MathUtils, PerspectiveCamera, Vector3 } from 'three';
+import {
+  CatmullRomCurve3,
+  Euler,
+  MathUtils,
+  PerspectiveCamera,
+  Vector3,
+} from 'three';
 import { describe, expect, it } from 'vitest';
 import { createSurveyShot } from './surveyShot';
 
@@ -8,17 +14,19 @@ function setup(aspect: number, fromMineChapter: boolean) {
     2 * Math.atan(Math.tan(horizontal / 2) / aspect),
   );
   const camera = new PerspectiveCamera(Math.min(74, vertical), aspect);
-  const mine = new Vector3(-0.98, 0.7, -20.9);
+  const mine = new Vector3(-0.983, 0.309, -20.899);
   const centre = new Vector3(0, 0, -20);
   camera.position.set(0, 1, fromMineChapter ? -23 : 3);
   camera.lookAt(0, 0.5, fromMineChapter ? -20 : 0);
+  const lanes = [-25.6, -23.1, -20.6, -18.1];
   const curve = new CatmullRomCurve3(
     [
-      new Vector3(-5.5, 1.7, -20.6),
-      new Vector3(0, 1.7, -20.6),
-      new Vector3(5.5, 1.7, -20.6),
-      new Vector3(5.5, 1.7, -18.1),
-      new Vector3(-5.5, 1.7, -18.1),
+      ...lanes.flatMap((z, i) => {
+        const x = i % 2 === 0 ? -5.5 : 5.5;
+        return [x, 0, -x].map((x) => new Vector3(x, 1.7, z));
+      }),
+      new Vector3(-7.1, 2, -18.1),
+      new Vector3(-7.1, 2, -25.6),
     ],
     true,
   );
@@ -31,19 +39,79 @@ function setup(aspect: number, fromMineChapter: boolean) {
 }
 
 describe('S1 survey shot', () => {
+  it.each([
+    [16 / 9, 0],
+    [390 / 844, 0],
+    [16 / 9, -50],
+    [16 / 9, 50],
+  ])(
+    'keeps the turn from hotspot 2 smooth at aspect %s and orbit angle %s',
+    (aspect, orbit) => {
+      const { camera, shot } = setup(aspect, false);
+      const casing = new Vector3(-0.367, -0.041, 1.321);
+      const offset = new Vector3(0.35, 0.3, 0.55).applyAxisAngle(
+        new Vector3(0, 1, 0),
+        MathUtils.degToRad(orbit),
+      );
+      camera.position.copy(casing).add(offset);
+      camera.lookAt(casing);
+
+      const previous = camera.quaternion.clone();
+      const angles = new Euler(0, 0, 0, 'YXZ');
+      angles.setFromQuaternion(previous);
+      let yawTravel = 0;
+      let pitchTravel = 0;
+      let peakSpeed = 0;
+      let flyingBetweenChapters = true;
+      const delta = 1 / 60;
+      shot.start();
+      for (let frame = 0; frame < 900; frame++) {
+        const previousZ = camera.position.z;
+        if (shot.update(delta) === undefined) break;
+        // The flight heads toward negative Z, then the AUV chase heads back toward the mine.
+        flyingBetweenChapters &&= camera.position.z <= previousZ;
+        const speed = previous.angleTo(camera.quaternion) / delta;
+        peakSpeed = Math.max(peakSpeed, speed);
+        previous.copy(camera.quaternion);
+        const { x: pitch, y: yaw } = angles;
+        angles.setFromQuaternion(previous);
+        if (flyingBetweenChapters) {
+          yawTravel += Math.abs(
+            MathUtils.euclideanModulo(angles.y - yaw + Math.PI, 2 * Math.PI) -
+              Math.PI,
+          );
+          pitchTravel += Math.abs(angles.x - pitch);
+        }
+      }
+      expect(MathUtils.radToDeg(yawTravel)).toBeLessThanOrEqual(180);
+      expect(MathUtils.radToDeg(pitchTravel)).toBeLessThanOrEqual(180);
+      expect(MathUtils.radToDeg(peakSpeed)).toBeLessThanOrEqual(75.01);
+    },
+  );
+
   it.each([16 / 9, 9 / 16])(
     'flies between chapters and hands back on the mine at aspect %s',
     (aspect) => {
-      const { camera, mine, shot } = setup(aspect, false);
+      const { camera, curve, mine, shot } = setup(aspect, false);
       shot.start();
       for (let i = 0; i < 96; i++) shot.update(1 / 60);
       expect(camera.position.y).toBeGreaterThan(3);
-      camera.updateMatrixWorld();
-      expect(new Vector3().copy(mine).project(camera).x).toBeCloseTo(0);
-
       let frames = 96;
-      while (frames < 900 && shot.update(1 / 60) !== undefined) frames++;
+      let sharesFrame = false;
+      while (frames < 900) {
+        const u = shot.update(1 / 60);
+        if (u === undefined) break;
+        frames++;
+        const auv = curve.getPointAt(u);
+        if (auv.distanceTo(mine) > 2) continue;
+        camera.updateMatrixWorld();
+        sharesFrame ||= [mine, auv].every((point) => {
+          const { x, y, z } = point.clone().project(camera);
+          return Math.abs(x) < 0.8 && Math.abs(y) < 0.8 && z < 1;
+        });
+      }
       expect(frames).toBeLessThan(900);
+      expect(sharesFrame).toBe(true);
       const distance = camera.position.distanceTo(mine);
       expect(distance).toBeGreaterThan(2.9);
       expect(distance).toBeLessThan(6.6);
