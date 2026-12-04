@@ -27,7 +27,11 @@ export class AnchorHighlight {
       if (!(material as MeshStandardMaterial).isMeshStandardMaterial) return;
 
       // Materials are shared between meshes in a GLB, so only ever touch a private copy.
-      const clone = (material as MeshStandardMaterial).clone();
+      const source = material as MeshStandardMaterial;
+      const clone = source.clone();
+      // Three's clone omits custom shaders, including the underwater lighting hooks.
+      clone.onBeforeCompile = source.onBeforeCompile;
+      clone.customProgramCacheKey = source.customProgramCacheKey;
       clone.emissive = HIGHLIGHT_COLOR;
       this.entries.push({ mesh, original: mesh.material, clone });
       mesh.material = clone;
