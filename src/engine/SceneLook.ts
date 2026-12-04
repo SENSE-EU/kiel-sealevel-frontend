@@ -25,8 +25,8 @@ export interface SceneLook {
   idleFps?: number;
   /** The hotspot the camera is at (its model node name), or null. For effects tied to a hotspot. */
   focus?(anchor: string | null): void;
-  /** A scripted camera shot played when a visitor opens its hotspot. */
-  startCameraShot?(anchor: string): boolean;
+  /** Frames a hotspot with a scripted shot or its still pose for reduced motion. */
+  startCameraShot?(anchor: string, reducedMotion: boolean): boolean;
   updateCameraShot?(seconds: number, deltaSeconds: number): boolean;
   cancelCameraShot?(): void;
 }

@@ -82,7 +82,7 @@ export class SceneEngine {
   private model: Object3D | null = null;
   private hasView = false;
   private focusing = false;
-  private framingShot = false;
+  private shotAnchor: Object3D | null = null;
   private readonly viewShift = { x: 0, y: 0 };
   private insets: Insets = { bottom: 0, left: 0, right: 0 };
   /** The page language, for text the scene draws itself (effect labels). */
@@ -249,24 +249,24 @@ export class SceneEngine {
     const viewpoint = this.anchor(viewpointAnchor);
     if (!viewpoint) return;
     this.framePacer.wake();
-    const { position, orientation } = this.viewpointPose(viewpoint);
-
     const hotspot = hotspotAnchor ? this.anchor(hotspotAnchor) : null;
+    this.focusing = hotspot !== null && panelOpen;
+    // Opening or closing the card for the selected hotspot keeps the survey view in place.
+    if (hotspot && hotspot === this.shotAnchor) return;
+
     this.look.cancelCameraShot?.();
+    this.shotAnchor = null;
     this.highlight.set(hotspot);
     this.look.focus?.(hotspot?.name ?? null);
-    this.focusing = hotspot !== null && panelOpen;
-    this.framingShot = false;
     if (
       hotspot &&
-      panelOpen &&
-      !this.reducedMotion &&
-      this.look.startCameraShot?.(hotspot.name)
+      this.look.startCameraShot?.(hotspot.name, this.reducedMotion)
     ) {
-      this.framingShot = true;
+      this.shotAnchor = hotspot;
       this.hasView = true;
       return;
     }
+    const { position, orientation } = this.viewpointPose(viewpoint);
     const pose = hotspot
       ? this.focusPose(hotspot, position)
       : {
@@ -527,7 +527,7 @@ export class SceneEngine {
     const lift = Math.max(0, (bottom - HEADER_RESERVE) / 2);
     // The scripted shot already fits the portrait viewport. Account for the measured panel only.
     const goalY =
-      (this.focusing && !this.framingShot && !wide
+      (this.focusing && !this.shotAnchor && !wide
         ? height * SHEET_SHIFT_FRACTION
         : 0) + lift;
     const ease = this.reducedMotion

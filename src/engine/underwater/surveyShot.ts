@@ -8,6 +8,7 @@ import {
 const LEAD = 4.6;
 const FLYOVER = 3.2;
 const SETTLE = 2.6;
+const REFERENCE_MAX_VERTICAL_FOV = 64;
 
 /** The survey shot follows the AUV past the mine, then gives the camera back at the mine. */
 export function createSurveyShot(
@@ -44,7 +45,9 @@ export function createSurveyShot(
   const startU = wrap(closest - LEAD / length);
   const portrait = () => MathUtils.clamp((1 - camera.aspect) / 0.5, 0, 1);
   const fit = (radius: number) => {
-    const vertical = MathUtils.degToRad(camera.fov) / 2;
+    // Keep the reference viewer's clearance even when the portrait lens is wider.
+    const vertical =
+      MathUtils.degToRad(Math.min(camera.fov, REFERENCE_MAX_VERTICAL_FOV)) / 2;
     const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
     return Math.min(
       6.5,
@@ -63,12 +66,15 @@ export function createSurveyShot(
       .normalize();
 
   let running = false;
+  let still = false;
   let flight = 0;
   let elapsed = 0;
   let hold = 0;
   return {
-    start() {
+    start(reducedMotion = false) {
+      still = reducedMotion;
       flight =
+        !still &&
         Math.hypot(
           camera.position.x - chapterCentre.x,
           camera.position.z - chapterCentre.z,
@@ -92,7 +98,10 @@ export function createSurveyShot(
     update(delta: number): number | undefined {
       if (!running) return;
       elapsed += delta;
-      const u = wrap(startU + ((elapsed - flight) * speed) / length);
+      // Use the wide pose where the AUV and mine share the frame.
+      const u = still
+        ? closest
+        : wrap(startU + ((elapsed - flight) * speed) / length);
       if (elapsed < flight) {
         const progress = elapsed / flight;
         const k = MathUtils.smoothstep(progress, 0, 1);
@@ -133,11 +142,11 @@ export function createSurveyShot(
           .normalize();
       }
       goal.copy(centre).addScaledVector(direction, fit(radius));
-      const blend = 1 - Math.exp(-delta * (holding ? 1.6 : 2.2));
+      const blend = still ? 1 : 1 - Math.exp(-delta * (holding ? 1.6 : 2.2));
       camera.position.lerp(goal, blend);
       target.lerp(centre, blend);
       camera.lookAt(flight > 0 ? mine : target);
-      if (hold > SETTLE && camera.position.distanceTo(goal) < 0.05)
+      if (still || (hold > SETTLE && camera.position.distanceTo(goal) < 0.05))
         running = false;
       return u;
     },
