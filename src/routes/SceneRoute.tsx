@@ -1,9 +1,10 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { ContentUnavailable } from '@/components/ContentUnavailable';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { useScene } from '@/content/hooks';
+import { preloadScene } from '@/engine/preloadScene';
 import { useLocale } from './LocaleLayout';
 import { NotFoundRoute } from './NotFoundRoute';
 
@@ -26,6 +27,8 @@ function FullScreenLoading() {
 function SceneLoader({ slug }: { slug: string }) {
   const locale = useLocale();
   const scene = useScene(slug, locale);
+  // The 3D code downloads while the text loads, instead of after it.
+  useEffect(() => preloadScene(slug), [slug]);
 
   if (scene.status === 'loading') return <FullScreenLoading />;
   if (scene.status === 'error')

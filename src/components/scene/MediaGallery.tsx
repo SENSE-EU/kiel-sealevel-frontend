@@ -1,8 +1,10 @@
-import { type ReactNode, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardMedia } from '@/content/types';
 import { ChevronLeft, ChevronRight, Play } from './icons';
 import { glide } from './layout/shared';
+
+const IMAGE_SIZES = '(min-width: 768px) 384px, calc(100vw - 3.5rem)';
 
 const arrowButton =
   'absolute top-1/2 hidden size-8 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-abyss/40 text-foam backdrop-blur-md transition-[color,border-color,opacity] hover:border-signal/60 hover:text-signal disabled:pointer-events-none disabled:opacity-0 mouse:flex';
@@ -20,7 +22,6 @@ export function MediaGallery({
   registerVideo,
   onVideoEvent,
   onToggleVideo,
-  children,
 }: {
   media: CardMedia[];
   tint: string;
@@ -30,8 +31,6 @@ export function MediaGallery({
   registerVideo: (index: number, element: HTMLVideoElement | null) => void;
   onVideoEvent: (index: number, event: 'play' | 'pause' | 'duration') => void;
   onToggleVideo: (index: number) => void;
-  /** Buttons laid over the gallery (expand, close). */
-  children?: ReactNode;
 }) {
   const { t } = useTranslation();
   const strip = useRef<HTMLDivElement>(null);
@@ -69,7 +68,8 @@ export function MediaGallery({
 
   return (
     <div
-      className="relative h-40 shrink-0 overflow-hidden"
+      // 3:2, like most photos, so less is cropped; never more than about half the screen on a short one.
+      className="relative aspect-[3/2] max-h-[45dvh] w-full shrink-0 overflow-hidden"
       style={{ background: `linear-gradient(${tint}, #0a0c0d)` }}
     >
       <div
@@ -125,8 +125,15 @@ export function MediaGallery({
               ) : (
                 <img
                   src={entry.url}
+                  srcSet={entry.srcSet}
+                  // As wide as the card: the floating card on wide screens, the screen less the row's
+                  // padding on phones.
+                  sizes={entry.srcSet ? IMAGE_SIZES : undefined}
+                  width={entry.width}
+                  height={entry.height}
                   alt={entry.alt}
                   loading={index === 0 ? undefined : 'lazy'}
+                  decoding="async"
                   draggable={false}
                   className="size-full object-cover"
                 />
@@ -192,7 +199,6 @@ export function MediaGallery({
           </div>
         </div>
       </div>
-      {children}
     </div>
   );
 }

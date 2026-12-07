@@ -90,6 +90,9 @@ Notes:
 - **Card media** is a gallery (swipe on touch, arrows with a mouse): the hotspot's `video` first, if it has one,
   then its `images` in the order set in the CMS. `image` (the first of `images`) is only read when `images` is
   empty (`src/content/media.ts`).
+- **Image sizes:** when the CMS sends an image's `width` and `variants` (the smaller copies Strapi makes on
+  upload), cards and the landing page give them to the browser as a `srcset`, so it loads a copy about as wide
+  as it is shown. Without them the original is used.
 - **`body`** is a Blocks field. A plain text string also renders, but Markdown would show as raw text.
 - **`model`** empty means the built-in fallback scene is used.
 - **`credits`** shows at the bottom of the scene's points-of-interest menu (top right), when it isn't empty.

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { preloadScene } from './preloadScene';
 import type { ModelSource, SceneEngine } from './SceneEngine';
 
 type Loaded =
@@ -27,6 +28,7 @@ export function useSceneEngine(
 
     async function start() {
       try {
+        preloadScene(slug);
         // Three.js is most of the scene page's code; the page around it shows while it arrives.
         const { SceneEngine } = await import('./SceneEngine');
         if (!active) return;

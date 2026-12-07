@@ -30,6 +30,10 @@ export interface CardMedia {
   url: string;
   alt: string;
   caption?: string;
+  /** Images: smaller copies for the browser to pick from, and the original's size in pixels. */
+  srcSet?: string | undefined;
+  width?: number | undefined;
+  height?: number | undefined;
 }
 
 export interface ContentSource {
