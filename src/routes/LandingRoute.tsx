@@ -21,10 +21,21 @@ export function LandingRoute() {
         className="fixed inset-0"
         style={{ background: themeForSlug('munitions').backdrop }}
       >
+        {/* WebP first: about a third of the JPEG's size. */}
         <picture>
           <source
             media="(max-aspect-ratio: 4/5)"
+            type="image/webp"
+            srcSet="/hero/seabed-portrait.webp"
+          />
+          <source
+            media="(max-aspect-ratio: 4/5)"
             srcSet="/hero/seabed-portrait.jpg"
+          />
+          <source
+            type="image/webp"
+            srcSet="/hero/seabed-1600.webp 1600w, /hero/seabed-2560.webp 2560w"
+            sizes="100vw"
           />
           <img
             src="/hero/seabed-1600.jpg"

@@ -20,8 +20,9 @@ function formatDuration(seconds: number) {
 }
 
 const cardLook = 'panel no-scrollbar';
+// Darker than the scene's round buttons: these stay pinned over the picture and the text as the card scrolls.
 const roundButton =
-  'flex size-9 shrink-0 items-center justify-center rounded-full border border-line bg-white/10 text-foam backdrop-blur-md transition-colors hover:border-signal/60 hover:text-signal';
+  'pointer-events-auto flex size-9 shrink-0 items-center justify-center rounded-full border border-line bg-abyss/55 text-foam backdrop-blur-md transition-colors hover:border-signal/60 hover:text-signal';
 
 /** Hands focus back to where it was when the card closes, and closes it on Escape. */
 function useCardKeys(onClose: () => void) {
@@ -111,6 +112,14 @@ function CardContent({
 
   return (
     <>
+      {/* Pinned to the top of the card while it scrolls, so closing is always one tap away. It takes no
+          room: over the picture when there is one, beside the number when there isn't. */}
+      <div className="pointer-events-none sticky top-0 z-10 h-0">
+        <div className={`flex items-start ${hasMedia ? 'p-3' : 'px-3 pt-3'}`}>
+          {expandButton}
+          <span className="ml-auto">{closeButton}</span>
+        </div>
+      </div>
       {hasMedia && (
         <MediaGallery
           media={media}
@@ -135,26 +144,19 @@ function CardContent({
             }
           }}
           onToggleVideo={toggleVideo}
-        >
-          {expandButton && (
-            <span className="absolute top-3 left-3">{expandButton}</span>
-          )}
-          <span className="absolute top-3 right-3">{closeButton}</span>
-        </MediaGallery>
+        />
       )}
 
       <div className={`px-5 pb-6 ${hasMedia ? 'pt-5' : 'pt-3'}`}>
-        {/* Without media the buttons share the first line with the number, so there's no empty block. */}
-        <div className="flex items-center gap-3">
-          {!hasMedia && expandButton}
-          <p className="flex-1 label text-signal">
-            {t('scene.hotspotNumber', {
-              number: String(number).padStart(2, '0'),
-              total: String(total).padStart(2, '0'),
-            })}
-          </p>
-          {!hasMedia && closeButton}
-        </div>
+        {/* Without media the buttons sit beside the number, so there's no empty block above it. */}
+        <p
+          className={`label text-signal ${hasMedia ? '' : `flex min-h-9 items-center pr-11 ${expandButton ? 'pl-11' : ''}`}`}
+        >
+          {t('scene.hotspotNumber', {
+            number: String(number).padStart(2, '0'),
+            total: String(total).padStart(2, '0'),
+          })}
+        </p>
         <h2
           ref={headingRef}
           id={titleId}
@@ -208,7 +210,7 @@ export function HotspotPanel({
   return (
     <aside
       aria-labelledby={`hotspot-title-${hotspot.id}`}
-      className={`absolute inset-x-0 bottom-0 max-h-[70dvh] overflow-y-auto rounded-t-card md:inset-x-auto md:top-26 md:right-5 md:bottom-auto md:max-h-[calc(100dvh-14rem)] md:w-96 md:rounded-card ${cardLook}`}
+      className={`absolute inset-x-0 bottom-0 max-h-[70dvh] overflow-y-auto overscroll-y-contain rounded-t-card md:inset-x-auto md:top-26 md:right-5 md:bottom-auto md:max-h-[calc(100dvh-14rem)] md:w-96 md:rounded-card ${cardLook}`}
     >
       <CardContent
         hotspot={hotspot}
@@ -225,7 +227,7 @@ export function HotspotPanel({
 /**
  * Phones: the open point as one card in a row of all of them. The cards either side peek in, so it's clear
  * the row slides; swiping (or dragging with a mouse, or tapping a neighbour) opens the next point. A card
- * opens at half the screen and the button at its top left makes it taller, for reading long texts.
+ * opens at up to half the screen; when its text doesn't fit, the button at its top left makes it taller.
  */
 export function HotspotCarousel({
   hotspots,
@@ -312,18 +314,27 @@ export function HotspotCarousel({
   // Every card in the row is as tall as the open one, so the row reads as one sheet. While it slides, the
   // height blends from one card's own height to the next card's, following the finger.
   const contents = useRef<(HTMLDivElement | null)[]>([]);
+  // Cards whose text doesn't fit at half the screen; only they offer the button that makes them taller.
+  const [tall, setTall] = useState<readonly boolean[]>([]);
   const fitHeights = (animate: boolean) => {
     const list = row.current;
     if (!list) return;
     const cards = Array.from(list.children) as HTMLElement[];
     const area = (list.offsetParent as HTMLElement | null)?.clientHeight;
     const screen = area ?? window.innerHeight;
-    const cap = screen * (expanded ? 0.85 : 0.5);
-    // Content plus the card's 1px borders, up to the cap; expanded cards are all the full height.
-    const own = cards.map((_, index) =>
-      expanded
-        ? cap
-        : Math.min(cap, (contents.current[index]?.offsetHeight ?? cap) + 2),
+    const half = screen * 0.5;
+    const cap = expanded ? screen * 0.85 : half;
+    // Content plus the card's 1px borders, up to the cap.
+    const needed = cards.map(
+      (_, index) => (contents.current[index]?.offsetHeight ?? half) + 2,
+    );
+    const own = needed.map((height) => Math.min(cap, height));
+    const overflowing = needed.map((height) => height > half + 1);
+    setTall((known) =>
+      known.length === overflowing.length &&
+      known.every((value, index) => value === overflowing[index])
+        ? known
+        : overflowing,
     );
     const first = centreOf(0) ?? 0;
     const step = (centreOf(1) ?? first + 1) - first || 1;
@@ -447,7 +458,7 @@ export function HotspotCarousel({
               }
               if (!dragged && !isActive) onOpen(hotspot.id);
             }}
-            className={`pointer-events-auto w-full shrink-0 snap-center overflow-y-auto rounded-card ${cardLook} ${index === lit ? '' : 'opacity-55'}`}
+            className={`pointer-events-auto w-full shrink-0 snap-center overflow-y-auto overscroll-y-contain rounded-card ${cardLook} ${index === lit ? '' : 'opacity-55'}`}
           >
             <div
               ref={(element) => {
@@ -464,7 +475,7 @@ export function HotspotCarousel({
                   else headingRefs.current.delete(hotspot.id);
                 }}
                 playable={isActive}
-                expandButton={expandButton}
+                expandButton={tall[index] ? expandButton : undefined}
                 onClose={onClose}
               />
             </div>

@@ -64,10 +64,21 @@ const LOCAL_PACKAGES: Record<string, ScenePackage> = {
   },
 };
 
-/** The local package for a scene, if its files are on this machine. */
-export async function findLocalPackage(
-  slug: string,
-): Promise<ScenePackage | null> {
+/**
+ * The local package for a scene, if its files are on this machine. Asked once per scene and remembered, so
+ * the check can start before the 3D code arrives (see preloadScene) and not run again when it does.
+ */
+const found = new Map<string, Promise<ScenePackage | null>>();
+export function findLocalPackage(slug: string): Promise<ScenePackage | null> {
+  let answer = found.get(slug);
+  if (!answer) {
+    answer = check(slug);
+    found.set(slug, answer);
+  }
+  return answer;
+}
+
+async function check(slug: string): Promise<ScenePackage | null> {
   const pkg = LOCAL_PACKAGES[slug];
   if (!pkg) return null;
   try {
@@ -76,6 +87,8 @@ export async function findLocalPackage(
     const type = response.headers.get('content-type') ?? '';
     return response.ok && !type.includes('text/html') ? pkg : null;
   } catch {
+    // A network blip shouldn't stick: ask again next time.
+    found.delete(slug);
     return null;
   }
 }
