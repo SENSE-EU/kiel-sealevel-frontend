@@ -37,6 +37,7 @@ import {
   type WebGLProgramParametersWithUniforms,
   type WebGLRenderer,
 } from 'three';
+import { seededRandom } from './random';
 
 /**
  * Baltic water for the 3D team's scenes: per-channel light absorption, bottom murk, caustics drawn once a
@@ -762,11 +763,12 @@ export function createWater(
   const snowGeometry = own(new BufferGeometry());
   const positions = new Float32Array(SNOW * 3);
   const seeds = new Float32Array(SNOW);
+  const random = seededRandom(1);
   for (let i = 0; i < SNOW; i++) {
-    positions[i * 3] = (Math.random() - 0.5) * 12;
-    positions[i * 3 + 1] = Math.random() * 3;
-    positions[i * 3 + 2] = (Math.random() - 0.5) * 12;
-    seeds[i] = Math.random();
+    positions[i * 3] = (random() - 0.5) * 12;
+    positions[i * 3 + 1] = random() * 3;
+    positions[i * 3 + 2] = (random() - 0.5) * 12;
+    seeds[i] = random();
   }
   snowGeometry.setAttribute('position', new BufferAttribute(positions, 3));
   snowGeometry.setAttribute('seed', new BufferAttribute(seeds, 1));

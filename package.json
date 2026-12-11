@@ -15,10 +15,12 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "contracts:sync": "node ../kiel-sealevel-cms/scripts/sync-contracts.mjs ."
+    "contracts:sync": "node ../kiel-sealevel-cms/scripts/sync-contracts.mjs .",
+    "snapshots": "node scripts/scene-snapshots.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.3.4",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",

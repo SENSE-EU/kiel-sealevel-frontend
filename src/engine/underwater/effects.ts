@@ -24,6 +24,7 @@ import {
   type PerspectiveCamera,
   type WebGLRenderer,
 } from 'three';
+import { seededRandom } from './random';
 import { createSurveyShot } from './surveyShot';
 import { waterize, type WaterMaterialData, type WaterUniforms } from './water';
 
@@ -446,8 +447,9 @@ export function createPlume(config: PlumeConfig, context: EffectContext) {
   const count = FLECKS + PUFFS;
   const seeds = new Float32Array(count);
   const kinds = new Float32Array(count);
+  const random = seededRandom(2);
   for (let i = 0; i < count; i++) {
-    seeds[i] = Math.random();
+    seeds[i] = random();
     kinds[i] = i < FLECKS ? 0 : 1;
   }
   const particleGeometry = new BufferGeometry();

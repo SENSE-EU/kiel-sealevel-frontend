@@ -91,12 +91,16 @@ export class SceneEngine {
   private readonly framePacer = new FramePacer();
   private lastFrame: number | null = null;
   private lastRender: number | null = null;
+  /** Development only: every frame sees this time and a zero delta, so captures repeat exactly. */
+  private readonly frozenSeconds: number | undefined;
 
   /** Throws if WebGL isn't available; the UI then falls back to the plain list. */
   constructor(
     private readonly container: HTMLElement,
     private readonly slug: string,
+    options: { frozenSeconds?: number } = {},
   ) {
+    this.frozenSeconds = options.frozenSeconds;
     this.renderer = new WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
@@ -478,12 +482,12 @@ export class SceneEngine {
       this.lastFrame = this.lastRender = null;
       return;
     }
-    const frameDelta = Math.min(
-      (time - (this.lastFrame ?? time)) / 1000,
-      MAX_FRAME_SECONDS,
-    );
+    const frozen = this.frozenSeconds !== undefined;
+    const frameDelta = frozen
+      ? 0
+      : Math.min((time - (this.lastFrame ?? time)) / 1000, MAX_FRAME_SECONDS);
     this.lastFrame = time;
-    const seconds = time / 1000;
+    const seconds = this.frozenSeconds ?? time / 1000;
 
     const scripted = this.look.updateCameraShot?.(seconds, frameDelta);
     if (
@@ -494,10 +498,9 @@ export class SceneEngine {
       )
     )
       return;
-    const delta = Math.min(
-      (time - (this.lastRender ?? time)) / 1000,
-      MAX_FRAME_SECONDS,
-    );
+    const delta = frozen
+      ? 0
+      : Math.min((time - (this.lastRender ?? time)) / 1000, MAX_FRAME_SECONDS);
     this.lastRender = time;
     if (scripted)
       this.rig.moveTo(
