@@ -1,11 +1,53 @@
 import type { SceneDefinition } from '@/engine/underwater/definition';
 
 export const definition: SceneDefinition = {
-  focus: [
-    ['hs_pile', 1.7],
-    ['hs_corrosion', 0.8],
-    ['hs_lifting', 1.45],
-  ],
+  // The `baltic` preset of the 3D team's S1 viewer (25 Nov 2026), and its LOOK.
+  look: {
+    fogLow: '#2e573c',
+    fogHigh: '#4c8160',
+    density: [0.22, 0.115, 0.24],
+    silt: '#33402a',
+    sun: '#f0e294',
+    sunI: 2.0,
+    sky: '#8a9a52',
+    ground: '#2a2a16',
+    hemiI: 0.95,
+    exposure: 1.05,
+    tm: 'agx',
+    caustics: 0.5,
+    shaft: '#5fb3a3',
+    floc: '#4d4f42',
+    sat: 1.0,
+    bottomFog: [0.22, 0.6],
+    causticScale: 2.4,
+    shadowIntensity: 0.85,
+    contrast: 1.3,
+    visibility: 12.5,
+  },
+  stage: {
+    sunDirection: [-0.42, 1.0, 0.2],
+    caustics: { centre: [0.4, 0.3], size: 12 },
+    shafts: {
+      height: 5.5,
+      spots: [
+        [1.6, 0.4, -1.2, 0.2],
+        [0.6, 0.8, -2.2, 0.35],
+        [2.4, 0.5, -0.4, 0.25],
+        [-1.2, 0.6, -2.8, 0.3],
+      ],
+    },
+    snow: { count: 3000, size: [12, 3, 12] },
+    shadow: { halfSize: 5, far: 25 },
+    camera: { near: 0.05, horizontalFov: 61.9, maxVerticalFov: 74 },
+    swayScale: 0.25,
+    focus: [
+      ['hs_pile', 1.7],
+      ['hs_corrosion', 0.8],
+      ['hs_lifting', 1.45],
+    ],
+    ground: /^ENV_(Seabed(_c\d)?|PileMound)$/,
+  },
+  modules: [],
   plume: {
     casing: 'PROP_Shell_155mm_01',
     hotspot: 'hs_corrosion',

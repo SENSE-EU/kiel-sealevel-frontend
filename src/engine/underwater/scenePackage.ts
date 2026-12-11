@@ -5,6 +5,7 @@ import {
   Group,
   InstancedMesh,
   MeshStandardMaterial,
+  NeutralToneMapping,
   NoToneMapping,
   Vector3,
   Vector4,
@@ -29,13 +30,7 @@ import { batchPileShells } from './pileShells';
 import type { ScenePackage } from '@/scenes/types';
 import type { SceneDefinition } from './definition';
 import { createVegetation, type VegetationData } from './vegetation';
-import {
-  createUniforms,
-  createWater,
-  LOOK,
-  WATER_GLSL,
-  waterize,
-} from './water';
+import { createUniforms, createWater, WATER_GLSL, waterize } from './water';
 
 export interface LoadedPackage {
   root: Group;
@@ -50,8 +45,8 @@ const TEXTURE_KEYS = [
   'aoMap',
 ] as const;
 type TextureKey = (typeof TEXTURE_KEYS)[number];
-/** A chapter is drawn while the camera is this close to its centre, so a flight between two shows both. */
-const CHAPTER_DRAW_DISTANCE = LOOK.visibility + 4;
+/** A chapter is drawn while the camera is this close to its centre (past full fog), so a flight between two shows both. */
+const CHAPTER_DRAW_MARGIN = 4;
 /** Every casing, the mine and the crate grow a thicker turf halo. */
 const TURF_HALO = /^PROP_(Shell|Pile_Shell|Mine|Crate)/;
 
@@ -91,7 +86,8 @@ export async function loadScenePackage(
   onProgress: (fraction: number) => void,
 ): Promise<LoadedPackage> {
   const phone = isPhoneTier();
-  const uniforms = createUniforms(pkg.root);
+  const { look: waterLook, stage } = definition;
+  const uniforms = createUniforms(waterLook, stage, pkg.root);
   const {
     loadAsync,
     parseAsync,
@@ -104,9 +100,10 @@ export async function loadScenePackage(
     });
   const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
 
-  // AgX, matched to the artist's Cycles renders.
-  renderer.toneMapping = AgXToneMapping;
-  renderer.toneMappingExposure = LOOK.exposure;
+  // AgX unless the look says otherwise, matched to the artist's Cycles renders.
+  renderer.toneMapping =
+    waterLook.tm === 'neutral' ? NeutralToneMapping : AgXToneMapping;
+  renderer.toneMappingExposure = waterLook.exposure;
   renderer.shadowMap.enabled = !phone;
   scene.background = null;
   scene.fog = null;
@@ -286,9 +283,7 @@ export async function loadScenePackage(
       for (const key of TEXTURE_KEYS)
         if (material[key]) material[key].anisotropy = maxAnisotropy;
       // The sea floor: the seabed chunks and the pile's sand mound, sharing one material.
-      const sand =
-        /^MAT_Seabed_Web/.test(material.name) ||
-        /^ENV_(Seabed(_c\d)?|PileMound)$/.test(mesh.name);
+      const sand = stage.ground.test(mesh.name);
       if (!waterized.has(material)) {
         waterized.add(material);
         waterize(material, uniforms, { sand, sunOcclusion });
@@ -346,7 +341,15 @@ export async function loadScenePackage(
     : null;
   if (plants) root.add(plants.group);
 
-  const water = createWater(renderer, scene, camera, uniforms, phone);
+  const water = createWater(
+    renderer,
+    scene,
+    camera,
+    uniforms,
+    phone,
+    waterLook,
+    stage,
+  );
   let disposed = false;
 
   const effects: EffectContext = {
@@ -368,7 +371,7 @@ export async function loadScenePackage(
     definition.survey && surveyChapter
       ? createSurvey(definition.survey, surveyChapter.centre, effects)
       : null;
-  definition.focus.forEach(([name, radius], i) => {
+  stage.focus.forEach(([name, radius], i) => {
     const node = findObject(name);
     const slot = uniforms.uFocus.value[i];
     if (node && slot) {
@@ -410,11 +413,11 @@ export async function loadScenePackage(
     item.done();
   };
 
-  let stage: (typeof chapters)[number] | null = null;
+  let activeChapter: (typeof chapters)[number] | null = null;
   const setStage = (chapter: (typeof chapters)[number]) => {
-    if (stage === chapter) return;
-    const first = stage === null;
-    stage = chapter;
+    if (activeChapter === chapter) return;
+    const first = activeChapter === null;
+    activeChapter = chapter;
     water.setStage(chapter.centre);
     plants?.setStage(chapter.centre);
     if (!first) for (const pack of pkg.detail) loadDetailIfIn(pack, chapter);
@@ -424,7 +427,8 @@ export async function loadScenePackage(
     for (const chapter of chapters) {
       const dx = near.x - chapter.centre.x;
       const dz = near.z - chapter.centre.z;
-      const visible = Math.hypot(dx, dz) < CHAPTER_DRAW_DISTANCE;
+      const visible =
+        Math.hypot(dx, dz) < waterLook.visibility + CHAPTER_DRAW_MARGIN;
       if (chapter.visible === visible) continue;
       chapter.visible = visible;
       for (const object of chapter.objects) object.visible = visible;
@@ -573,19 +577,14 @@ export async function loadScenePackage(
   }
   camera.position.copy(keep.position);
   camera.quaternion.copy(keep.quaternion);
-  stage = null;
+  activeChapter = null;
 
   let sinceDetailCheck = 0;
   const look: SceneLook = {
-    swayScale: 0.25,
-    pinRange: LOOK.visibility,
+    swayScale: stage.swayScale,
+    pinRange: waterLook.visibility,
     // Nothing past full fog needs drawing.
-    camera: {
-      near: 0.05,
-      far: LOOK.visibility,
-      horizontalFov: 61.9,
-      maxVerticalFov: 74,
-    },
+    camera: { ...stage.camera, far: waterLook.visibility },
     maxPixelRatio: phone ? 1.5 : 2,
     pixelBudget: phone ? 1_000_000 : 2_500_000,
     idleFps: phone ? 30 : undefined,

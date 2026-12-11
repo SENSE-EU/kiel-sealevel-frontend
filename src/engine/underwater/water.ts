@@ -25,6 +25,7 @@ import {
   SphereGeometry,
   SRGBColorSpace,
   NoColorSpace,
+  Texture,
   TextureLoader,
   Vector2,
   Vector3,
@@ -33,10 +34,10 @@ import {
   type IUniform,
   type MeshStandardMaterial,
   type PerspectiveCamera,
-  type Texture,
   type WebGLProgramParametersWithUniforms,
   type WebGLRenderer,
 } from 'three';
+import type { Look, Stage } from './definition';
 import { seededRandom } from './random';
 
 /**
@@ -47,32 +48,26 @@ import { seededRandom } from './random';
  * those scenes the way the artist tuned them. Values are theirs; see the handoff document before changing any.
  */
 
-// Kiel Bight colour: blue is absorbed about as strongly as red, so what survives 10-20 m down is olive-green.
-export const LOOK = {
-  fogDensity: new Vector3(0.22, 0.115, 0.24),
-  fogLow: new Color('#2e573c'),
-  fogHigh: new Color('#4c8160'),
-  sunDir: new Vector3(-0.42, 1.0, 0.2).normalize(),
-  sunColor: new Color('#f0e294'),
-  sunIntensity: 2.0,
-  hemiIntensity: 0.95,
-  shadowIntensity: 0.85,
-  exposure: 1.05,
-  bottomFog: new Vector2(0.22, 0.6),
-  silt: new Color('#33402a'),
-  causticScale: 2.4,
-  causticStrength: 0.5,
-  floc: new Color('#4d4f42'),
-  /** Full fog by this distance (m). The scene's chapters are spaced on it. */
-  visibility: 12.5,
-};
-
 const TURF_POINTS = 32;
 
-/** Shared uniforms for every water-aware shader. `root` is where the turf detail textures are served from. */
-export function createUniforms(root: string) {
+/** The runtime holds four focus slots. */
+const FOCUS_SLOTS = 4;
+
+/** A GLSL float literal: whole numbers keep their `.0`. */
+const glslFloat = (value: number) =>
+  Number.isInteger(value) ? value.toFixed(1) : String(value);
+
+/**
+ * Shared uniforms for every water-aware shader, from the scene's look and stage. `root` is where the turf
+ * detail textures are served from; without it they are empty placeholders (the turf leaves here with the
+ * munitions modules).
+ */
+export function createUniforms(look: Look, stage: Stage, root?: string) {
+  if (stage.focus.length > FOCUS_SLOTS)
+    throw new Error(`[scene] at most ${FOCUS_SLOTS} focus subjects`);
   const loader = new TextureLoader();
   const turf = (file: string, srgb: boolean) => {
+    if (root === undefined) return new Texture();
     const texture = loader.load(root + file);
     texture.wrapS = texture.wrapT = RepeatWrapping;
     texture.colorSpace = srgb ? SRGBColorSpace : NoColorSpace;
@@ -82,28 +77,28 @@ export function createUniforms(root: string) {
   return {
     uTime: { value: 0 },
     uFogOn: { value: 1 },
-    uFogDensity: { value: LOOK.fogDensity },
-    uFogLow: { value: LOOK.fogLow },
-    uFogHigh: { value: LOOK.fogHigh },
-    uSunDir: { value: LOOK.sunDir },
-    uCaustics: { value: LOOK.causticStrength },
-    uCausticScale: { value: LOOK.causticScale },
-    uFar: { value: new Vector2(3.5, LOOK.visibility) },
-    uBottom: { value: LOOK.bottomFog },
-    uSilt: { value: LOOK.silt },
+    uFogDensity: { value: new Vector3(...look.density) },
+    uFogLow: { value: new Color(look.fogLow) },
+    uFogHigh: { value: new Color(look.fogHigh) },
+    uSunDir: { value: new Vector3(...stage.sunDirection).normalize() },
+    uCaustics: { value: look.caustics },
+    uCausticScale: { value: look.causticScale },
+    uFar: { value: new Vector2(3.5, look.visibility) },
+    uBottom: { value: new Vector2(...look.bottomFog) },
+    uSilt: { value: new Color(look.silt) },
     uCausticTex: { value: null as WebGLRenderTarget['texture'] | null },
-    uCausticCenter: { value: new Vector2(0.4, 0.3) },
+    uCausticCenter: { value: new Vector2(...stage.caustics.centre) },
     uLineWidth: { value: 0.32 },
     uCausticGain: { value: 4.2 },
-    uCausticSize: { value: 12.0 },
+    uCausticSize: { value: stage.caustics.size },
     uPools: { value: 1.0 },
     uGlow: { value: 0.3 },
     uShadowLift: { value: 0.0 },
-    uSat: { value: 1.0 },
+    uSat: { value: look.sat },
     uSurfSat: { value: 1.0 },
-    uContrast: { value: 1.3 },
+    uContrast: { value: look.contrast },
     uCausticBlur: { value: 3.4 },
-    uFloc: { value: LOOK.floc },
+    uFloc: { value: new Color(look.floc) },
     uFocus: {
       value: [new Vector4(), new Vector4(), new Vector4(), new Vector4()],
     },
@@ -572,7 +567,10 @@ export function createWater(
   camera: PerspectiveCamera,
   uniforms: WaterUniforms,
   mobile: boolean,
+  look: Look,
+  stage: Stage,
 ) {
+  const sunDirection = uniforms.uSunDir.value;
   const disposables: { dispose(): void }[] = [
     uniforms.uTurfCol.value,
     uniforms.uTurfNrm.value,
@@ -683,7 +681,7 @@ export function createWater(
   scene.environment = envTarget.texture;
   scene.environmentIntensity = 0.7;
 
-  const sun = new DirectionalLight(LOOK.sunColor, LOOK.sunIntensity);
+  const sun = new DirectionalLight(new Color(look.sun), look.sunI);
   sun.castShadow = !mobile;
   // The shadow pass uses undeformed geometry. Animated fish and the survey vehicle don't cast.
   sun.shadow.autoUpdate = false;
@@ -696,14 +694,14 @@ export function createWater(
   );
   own(sun.shadow);
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.intensity = LOOK.shadowIntensity;
+  sun.shadow.intensity = look.shadowIntensity;
   Object.assign(sun.shadow.camera, {
-    left: -5,
-    right: 5,
-    top: 5,
-    bottom: -5,
+    left: -stage.shadow.halfSize,
+    right: stage.shadow.halfSize,
+    top: stage.shadow.halfSize,
+    bottom: -stage.shadow.halfSize,
     near: 1,
-    far: 25,
+    far: stage.shadow.far,
   });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
@@ -711,10 +709,14 @@ export function createWater(
   group.add(
     sun,
     sun.target,
-    new HemisphereLight(0x8a9a52, 0x2a2a16, LOOK.hemiIntensity),
+    new HemisphereLight(
+      new Color(look.sky),
+      new Color(look.ground),
+      look.hemiI,
+    ),
   );
 
-  // Light shafts: four soft additive cones along the sun.
+  // Light shafts: soft additive cones along the sun.
   const shafts = new Group();
   const shaftMaterial = own(
     new ShaderMaterial({
@@ -724,7 +726,7 @@ export function createWater(
       side: DoubleSide,
       uniforms: {
         uTime: uniforms.uTime,
-        uColor: { value: new Color('#5fb3a3') },
+        uColor: { value: new Color(look.shaft) },
       },
       vertexShader: `varying vec2 vUv; varying float vFacing;
         void main(){ vUv = uv; vec3 n = normalize(normalMatrix * normal);
@@ -738,36 +740,30 @@ export function createWater(
     }),
   );
   const up = new Vector3(0, 1, 0);
-  (
-    [
-      [1.6, 0.4, -1.2, 0.2],
-      [0.6, 0.8, -2.2, 0.35],
-      [2.4, 0.5, -0.4, 0.25],
-      [-1.2, 0.6, -2.8, 0.3],
-    ] as const
-  ).forEach(([x, radiusTop, z, radiusBottom], i) => {
+  stage.shafts.spots.forEach(([x, radiusTop, z, radiusBottom], i) => {
     const shaft = new Mesh(
       own(new CylinderGeometry(radiusTop, radiusBottom * 5, 12, 24, 1, true)),
       shaftMaterial,
     );
-    shaft.position.set(x, 5.5, z);
-    shaft.quaternion.setFromUnitVectors(up, LOOK.sunDir);
-    shaft.position.addScaledVector(LOOK.sunDir, 0.5 * i);
+    shaft.position.set(x, stage.shafts.height, z);
+    shaft.quaternion.setFromUnitVectors(up, sunDirection);
+    shaft.position.addScaledVector(sunDirection, 0.5 * i);
     shafts.add(shaft);
   });
   group.add(shafts);
 
   // Marine snow: pale organic flecks, mostly tiny, a few larger flocs, denser in the lower 3 m, tinted
   // toward the water colour with distance.
-  const SNOW = 3000;
+  const SNOW = stage.snow.count;
+  const [snowWidth, snowHeight, snowDepth] = stage.snow.size;
   const snowGeometry = own(new BufferGeometry());
   const positions = new Float32Array(SNOW * 3);
   const seeds = new Float32Array(SNOW);
   const random = seededRandom(1);
   for (let i = 0; i < SNOW; i++) {
-    positions[i * 3] = (random() - 0.5) * 12;
-    positions[i * 3 + 1] = random() * 3;
-    positions[i * 3 + 2] = (random() - 0.5) * 12;
+    positions[i * 3] = (random() - 0.5) * snowWidth;
+    positions[i * 3 + 1] = random() * snowHeight;
+    positions[i * 3 + 2] = (random() - 0.5) * snowDepth;
     seeds[i] = random();
   }
   snowGeometry.setAttribute('position', new BufferAttribute(positions, 3));
@@ -786,7 +782,7 @@ export function createWater(
         uniforms: snowUniforms,
         vertexShader: `uniform float uTime, uPR; attribute float seed; varying float vFade; varying vec3 vW;
           void main(){ vec3 p = position;
-            p.y = mod(p.y - uTime * (0.008 + 0.012 * seed), 3.0);
+            p.y = mod(p.y - uTime * (0.008 + 0.012 * seed), ${glslFloat(snowHeight)});
             p.x += sin(uTime * 0.21 + seed * 40.0) * 0.10; p.z += cos(uTime * 0.17 + seed * 31.0) * 0.10;
             vW = (modelMatrix * vec4(p, 1.0)).xyz;
             vec4 mv = modelViewMatrix * vec4(p, 1.0);
@@ -822,7 +818,7 @@ export function createWater(
     setStage(centre: Vector3) {
       shafts.position.set(centre.x, 0, centre.z);
       snow.position.set(centre.x, 0, centre.z);
-      sun.position.copy(LOOK.sunDir).multiplyScalar(10).add(centre);
+      sun.position.copy(sunDirection).multiplyScalar(10).add(centre);
       sun.target.position.copy(centre);
       sun.target.updateMatrixWorld();
       invalidateShadows();
