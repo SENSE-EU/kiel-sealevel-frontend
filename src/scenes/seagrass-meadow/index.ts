@@ -1,4 +1,6 @@
 import type { SceneDefinition } from '@/engine/underwater/definition';
+import { mussels } from '@/engine/underwater/modules/mussels';
+import { eelgrass } from './eelgrass';
 import { rippleGround } from './rippleGround';
 
 export const definition: SceneDefinition = {
@@ -60,5 +62,7 @@ export const definition: SceneDefinition = {
       direction: [0.906, -0.423],
       musselBed: { centre: [4.5, 4.5], radius: 1.9 },
     }),
+    eelgrass,
+    mussels(),
   ],
 };

@@ -525,6 +525,7 @@ export async function loadScenePackage(
         loadDetailNear(camera.position);
       }
       pumpUploads();
+      plants?.update(camera.position);
       modules.update(seconds, delta);
       water.renderCaustics();
     },

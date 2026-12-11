@@ -101,3 +101,55 @@ it('one-batch recipes are not split by chapter and stay out of the chapters', ()
   expect(assigned).toEqual([]);
   expect(seen.mock.calls[0]![1].matrices).toHaveLength(2);
 });
+
+function twice(options: Parameters<typeof createVegetation>[4]) {
+  const prototypes = new Group();
+  prototypes.add(prototype('VEG_Shell_01'), prototype('VEG_Eelgrass_01'));
+  const { fake } = context();
+  return createVegetation(
+    prototypes,
+    {
+      sway: {},
+      instances: {
+        VEG_Shell_01: placed(0.5, 1.5, 4.5),
+        VEG_Eelgrass_01: placed(0.5, 1.5),
+      },
+    },
+    fake,
+    [{ match: /^VEG_Eelgrass/, instanceColour: () => [1, 0.5, 0.25] }],
+    options,
+  );
+}
+
+it('cells split instances 4 m apart', () => {
+  const { group } = twice({ cellSize: 4 });
+  const names = group.children
+    .map((child) => child.name)
+    .filter((name) => name.startsWith('VEG_Shell'))
+    .sort();
+  expect(names).toEqual(['VEG_Shell_01:0_0', 'VEG_Shell_01:1_0']);
+});
+
+it('LOD hides far cells and brings them back', () => {
+  const { group, update } = twice({
+    cellSize: 4,
+    lod: [[/^VEG_Shell/, 6]],
+  });
+  const shell = group.getObjectByName('VEG_Shell_01:0_0') as InstancedMesh;
+  update(new Vector3(9, 0, 0));
+  expect(shell.visible).toBe(false);
+  update(new Vector3(6, 0, 0));
+  expect(shell.visible).toBe(true);
+  // Species with no LOD pattern are never culled.
+  const grass = group.getObjectByName('VEG_Eelgrass_01:0_0') as InstancedMesh;
+  update(new Vector3(500, 0, 0));
+  expect(grass.visible).toBe(true);
+});
+
+it('per-instance colours are set when the recipe has them', () => {
+  const { group } = twice({ cellSize: 4 });
+  const grass = group.getObjectByName('VEG_Eelgrass_01:0_0') as InstancedMesh;
+  const shell = group.getObjectByName('VEG_Shell_01:0_0') as InstancedMesh;
+  expect(grass.instanceColor).not.toBeNull();
+  expect(shell.instanceColor).toBeNull();
+});
