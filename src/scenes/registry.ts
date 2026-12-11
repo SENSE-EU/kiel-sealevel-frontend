@@ -30,7 +30,25 @@ const ENTRIES: Record<string, SceneEntry> = {
     },
     definition: () => import('./munitions').then((module) => module.definition),
   },
+  // S2 seagrass meadow viewer, version of 4 Dec 2026: one site, 3-4 m deep.
+  'seagrass-meadow': {
+    package: {
+      root: '/local/scenes/seagrass-meadow/',
+      base: 'seabed_scene.glb',
+      chapters: [{ id: 'meadow', centre: [0, 0, 0] }],
+      vegetation: {
+        meshes: 'vegetation.glb',
+        instances: 'vegetation_instances.json',
+      },
+      detail: [],
+    },
+    definition: () =>
+      import('./seagrass-meadow').then((module) => module.definition),
+  },
 };
+
+/** Every slug that has an entry, whether or not its files are on this machine. */
+export const registeredSlugs = (): string[] => Object.keys(ENTRIES);
 
 /**
  * The entry for a scene, if its files are on this machine. Asked once per scene and remembered, so the check
