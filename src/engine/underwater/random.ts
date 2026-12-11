@@ -9,3 +9,9 @@ export function seededRandom(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+/** A tiny LCG, the generator behind the baked canvas textures. */
+export const seeded = (seed: number) => {
+  let r = seed;
+  return () => (r = (r * 16807) % 2147483647) / 2147483647;
+};

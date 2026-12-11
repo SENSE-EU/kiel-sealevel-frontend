@@ -24,9 +24,26 @@ replacement model keeps working as long as it keeps the names.
 Some deliveries are several files rather than one GLB: the S1 munitions scene (version of 25 Nov 2026) has a base
 pack with the sea floor and anchors, a chapter pack for the mine 20 m away, instanced vegetation and fish, close-up
 texture packs fetched when the camera gets near the mine or the broken casing, and baked algal-turf textures for
-the sea floor (`tex/`). It also brings its own look, ported from the 3D team's viewer in `src/engine/underwater/`:
-`water.ts` (Baltic fog, caustics, light shafts, marine snow, the turf), `vegetation.ts` (plants, mussel beds, gobies
-and a herring school) and `effects.ts`, two labelled "made visible" layers tied to hotspots:
+the sea floor (`tex/`).
+
+A scene's package files are listed in `src/scenes/registry.ts`, keyed by the exact scene slug. How the scene looks and
+which optional behaviour it has is its **scene definition**, `src/scenes/<slug>/index.ts`:
+
+- the **look** (fog, light, grading, caustics), with the keys of the 3D team's `WATER` presets, so a preset from
+  their viewer is pasted in;
+- the **stage** (caustic window, light shafts, marine snow, shadow area, lit subjects, camera framing, which meshes
+  are sea floor);
+- the **scene modules** it switches on, such as the sea-floor shader, the plume, the survey AUV, fish and mussels. A
+  module adds GLSL at the named hook points of the shared water shader (`ShaderHooks` in
+  `src/engine/underwater/definition.ts`) and contributes vegetation recipes and lifecycle code, and a scene's shaders
+  only contain the modules it uses.
+
+The shared runtime in `src/engine/underwater/` (`water.ts`, `vegetation.ts`, `scenePackage.ts`) holds what every
+scene has: fog, caustics, light shafts, marine snow, chapters, instanced vegetation and close-up packs. See
+[the ADR](adr/0001-shared-underwater-runtime-with-scene-modules.md).
+
+The munitions scene's modules (in `src/scenes/munitions/`) are the two "made visible" layers tied to hotspots,
+plus the S1 sea floor and fauna:
 
 - **Hotspot 2** (`hs_corrosion`): the explosive fill dissolving out of the open casing, an amber trail carried
   down-current, with the mussels in its path glowing.
@@ -37,12 +54,13 @@ and a herring school) and `effects.ts`, two labelled "made visible" layers tied 
 The labels are written in the page language (set from React with `SceneEngine.setLocale`).
 
 The package files live in `public/local/scenes/<slug>/` and ship with the build; when they are there, the app
-uses them for that scene instead of the CMS model, and falls back to the CMS model when they are not. The files and
-settings for each package are listed in `src/engine/underwater/localPackages.ts`. The S1 files (`seabed_scene.glb`,
-`chapter_mine.glb`, `vegetation.glb`, `vegetation_instances.json`, `detail_mine.glb`, `detail_casing.glb` and
-`tex/T_Turf_*.webp`) are committed in `public/local/scenes/munitions/` for the demo, as an exception to the no-GLB
-rule in `.gitignore`. To take a new delivery, copy those files over the old ones and compare against the viewer in
-the delivery (`python -m http.server` in its folder) before shipping.
+uses them for that scene instead of the CMS model, and falls back to the CMS model when they are not. The S1 files
+(`seabed_scene.glb`, `chapter_mine.glb`, `vegetation.glb`, `vegetation_instances.json`, `detail_mine.glb`,
+`detail_casing.glb` and `tex/T_Turf_*.webp`) are committed in `public/local/scenes/munitions/` for the demo, as an
+exception to the no-GLB rule in `.gitignore`. To take a new delivery, copy those files over the old ones and compare
+against the viewer in the delivery (`python -m http.server` in its folder) before shipping, with
+`npm run snapshots` (it captures every viewpoint and hotspot with a frozen clock and compares two captures pixel by
+pixel; see `scripts/scene-snapshots.ts`). Run it before merging any change to the shared runtime.
 
 The CMS uses the model's node names directly; the frontend does not translate aliases. For the current local
 munitions package, example model nodes include `vp_pile`, `vp_casing`, `vp_survey`, `hs_pile`, `hs_corrosion`,

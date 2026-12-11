@@ -6,7 +6,7 @@ import {
   type CatmullRomCurve3,
   type PerspectiveCamera,
 } from 'three';
-import { MAX_CAMERA_TURN_SPEED } from '../CameraRig';
+import { MAX_CAMERA_TURN_SPEED } from '@/engine/CameraRig';
 
 const LEAD = 4.6;
 const FLYOVER = 3.2;

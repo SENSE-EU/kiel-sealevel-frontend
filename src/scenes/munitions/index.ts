@@ -1,4 +1,11 @@
 import type { SceneDefinition } from '@/engine/underwater/definition';
+import { mussels } from '@/engine/underwater/modules/mussels';
+import { fish } from './fish';
+import { pileShells } from './pileShells';
+import { plume } from './plume';
+import { shellFuzz } from './shellFuzz';
+import { survey } from './survey';
+import { fuzzTurfVegetation, turfGround } from './turfGround';
 
 export const definition: SceneDefinition = {
   // The `baltic` preset of the 3D team's S1 viewer (25 Nov 2026), and its LOOK.
@@ -47,36 +54,43 @@ export const definition: SceneDefinition = {
     ],
     ground: /^ENV_(Seabed(_c\d)?|PileMound)$/,
   },
-  modules: [],
-  plume: {
-    casing: 'PROP_Shell_155mm_01',
-    hotspot: 'hs_corrosion',
-    direction: [0.96, -0.27],
-    width: 0.06,
-    length: 3.0,
-    label: {
-      en: ['Dissolved TNT', 'made visible · invisible in reality'],
-      de: ['Gelöstes TNT', 'sichtbar gemacht · in Wirklichkeit unsichtbar'],
-    },
-  },
-  // Placeholder vehicle until GEOMAR provides a real model. Lane 2 passes the hotspot 3 view, lane 3
-  // runs over the mine; 1.7 m up clears the mine's horns.
-  survey: {
-    chapter: 'mine',
-    hotspot: 'hs_survey',
-    subject: 'PROP_Mine_01',
-    lanes: [-5.6, -3.1, -0.6, 1.9],
-    from: -5.5,
-    to: 5.5,
-    height: 1.7,
-    speed: 1.0,
-    halfWidth: 1.6,
-    label: {
-      en: ['Multibeam sonar', 'sound, made visible · maps the seabed'],
-      de: [
-        'Fächerecholot',
-        'Schall, sichtbar gemacht · kartiert den Meeresboden',
-      ],
-    },
-  },
+  modules: [
+    turfGround,
+    shellFuzz,
+    pileShells,
+    plume({
+      casing: 'PROP_Shell_155mm_01',
+      hotspot: 'hs_corrosion',
+      direction: [0.96, -0.27],
+      width: 0.06,
+      length: 3.0,
+      label: {
+        en: ['Dissolved TNT', 'made visible · invisible in reality'],
+        de: ['Gelöstes TNT', 'sichtbar gemacht · in Wirklichkeit unsichtbar'],
+      },
+    }),
+    // Placeholder vehicle until GEOMAR provides a real model. Lane 2 passes the hotspot 3 view, lane 3
+    // runs over the mine; 1.7 m up clears the mine's horns.
+    survey({
+      chapter: 'mine',
+      hotspot: 'hs_survey',
+      subject: 'PROP_Mine_01',
+      lanes: [-5.6, -3.1, -0.6, 1.9],
+      from: -5.5,
+      to: 5.5,
+      height: 1.7,
+      speed: 1.0,
+      halfWidth: 1.6,
+      label: {
+        en: ['Multibeam sonar', 'sound, made visible · maps the seabed'],
+        de: [
+          'Fächerecholot',
+          'Schall, sichtbar gemacht · kartiert den Meeresboden',
+        ],
+      },
+    }),
+    fish,
+    mussels({ plumeK: 2.4 }),
+    fuzzTurfVegetation,
+  ],
 };

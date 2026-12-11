@@ -1,6 +1,8 @@
 import type {
   Group,
   IUniform,
+  InstancedMesh,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   Object3D,
@@ -9,7 +11,8 @@ import type {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { Overlay, PlumeConfig, SurveyConfig } from './effects';
+import type { Overlay } from './effects';
+import type { VegetationData } from './vegetation';
 import type { WaterizeOptions, WaterUniforms } from './water';
 
 /** '#rrggbb', sRGB as the reference viewer writes it. */
@@ -63,6 +66,12 @@ export interface Stage {
   focus: [anchor: string, radius: number][];
   /** Meshes that get the sand shader and the ground module's hooks. */
   ground: RegExp;
+  vegetation?: {
+    /** Metres. Instances are batched per cell of this size, not per chapter. */
+    cellSize?: number;
+    /** Prototypes matching a pattern are hidden beyond this camera distance (m). */
+    lod?: [pattern: RegExp, metres: number][];
+  };
 }
 
 /**
@@ -105,7 +114,10 @@ export interface ShaderHooks {
 /** How one species of instanced vegetation is drawn. The first recipe that matches a prototype wins. */
 export interface VegetationRecipe {
   match: RegExp;
-  /** Without it the generic path applies: clone the GLB material, DoubleSide, waterize with the JSON sway. */
+  /**
+   * The material for this prototype, already waterized. Without it, or when it returns null, the generic
+   * path applies: clone the GLB material, DoubleSide, waterize with the JSON sway.
+   */
   material?: (
     prototype: Mesh,
     sway: number,
@@ -113,7 +125,13 @@ export interface VegetationRecipe {
       material: MeshStandardMaterial,
       options?: WaterizeOptions,
     ) => void,
-  ) => MeshStandardMaterial;
+    data: VegetationData,
+  ) => MeshStandardMaterial | null;
+  /** Called for each batch built, for animation or bookkeeping. */
+  instanced?: (
+    mesh: InstancedMesh,
+    source: { name: string; data: VegetationData; matrices: Matrix4[] },
+  ) => void;
   /** Default true. */
   castShadow?: boolean;
   /** Never split by chapter or cell (the herring school). */
@@ -177,8 +195,4 @@ export interface SceneDefinition {
   look: Look;
   stage: Stage;
   modules: SceneModule[];
-  /** The dissolving fill at an open casing, shown at its hotspot. Moves into a module with the plume. */
-  plume?: PlumeConfig;
-  /** A survey AUV flying lanes over one chapter, featured at its hotspot. Moves into a module with the survey. */
-  survey?: SurveyConfig & { chapter: string };
 }
