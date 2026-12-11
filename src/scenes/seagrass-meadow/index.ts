@@ -2,6 +2,7 @@ import type { SceneDefinition } from '@/engine/underwater/definition';
 import { mussels } from '@/engine/underwater/modules/mussels';
 import { eelgrass } from './eelgrass';
 import { rippleGround } from './rippleGround';
+import { waterSurface } from './waterSurface';
 
 export const definition: SceneDefinition = {
   // The `fjord` preset of the 3D team's S2 viewer (4 Dec 2026), and its LOOK. A starting point, still to be
@@ -64,5 +65,6 @@ export const definition: SceneDefinition = {
     }),
     eelgrass,
     mussels(),
+    waterSurface({ height: 3.6, size: 90 }),
   ],
 };
