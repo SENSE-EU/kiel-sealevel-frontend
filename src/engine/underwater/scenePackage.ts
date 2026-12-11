@@ -28,7 +28,11 @@ import {
 } from './effects';
 import { batchPileShells } from './pileShells';
 import type { ScenePackage } from '@/scenes/types';
-import type { SceneDefinition } from './definition';
+import type {
+  ModuleContext,
+  ModuleInstance,
+  SceneDefinition,
+} from './definition';
 import { createVegetation, type VegetationData } from './vegetation';
 import { createUniforms, createWater, WATER_GLSL, waterize } from './water';
 
@@ -73,6 +77,49 @@ function texturesOf(root: Object3D) {
   for (const material of standardMaterials(root))
     for (const key of TEXTURE_KEYS) if (material[key]) out.add(material[key]);
   return [...out];
+}
+
+/**
+ * Runs the scene's module instances in definition order, and in reverse for `dispose`. A camera shot belongs
+ * to the first module that takes it, and its updates and cancellation go to that module only.
+ */
+export function runModules(instances: readonly ModuleInstance[]) {
+  let shot: ModuleInstance | null = null;
+  return {
+    update(seconds: number, delta: number) {
+      for (const instance of instances) instance.update?.(seconds, delta);
+    },
+    setStage(centre: Vector3) {
+      for (const instance of instances) instance.setStage?.(centre);
+    },
+    prepare(pack: Object3D, kind: 'pack' | 'detail' = 'pack') {
+      for (const instance of instances) instance.prepare?.(pack, kind);
+    },
+    ready() {
+      for (const instance of instances) instance.ready?.();
+    },
+    focus(anchor: string | null) {
+      for (const instance of instances) instance.focus?.(anchor);
+    },
+    startCameraShot(anchor: string, reducedMotion: boolean) {
+      shot = null;
+      for (const instance of instances)
+        if (instance.startCameraShot?.(anchor, reducedMotion)) {
+          shot = instance;
+          return true;
+        }
+      return false;
+    },
+    updateCameraShot(seconds: number, delta: number) {
+      return shot?.updateCameraShot?.(seconds, delta) ?? false;
+    },
+    cancelCameraShot() {
+      shot?.cancelCameraShot?.();
+    },
+    dispose() {
+      for (const instance of [...instances].reverse()) instance.dispose();
+    },
+  };
 }
 
 export async function loadScenePackage(
@@ -141,6 +188,29 @@ export async function loadScenePackage(
     object.visible = chapter.visible;
     chapter.objects.push(object);
   };
+
+  const findObject = (name: string) => root.getObjectByName(name) ?? null;
+  const context: ModuleContext = {
+    root,
+    scene,
+    renderer,
+    camera,
+    uniforms,
+    waterGlsl: WATER_GLSL,
+    phone,
+    overlay,
+    look: waterLook,
+    stage,
+    packageRoot: pkg.root,
+    chapters,
+    findObject,
+    assignChapter,
+    waterize: (material, options) =>
+      waterize(material, uniforms, options, definition.modules),
+  };
+  const modules = runModules(
+    definition.modules.flatMap((module) => module.setup?.(context) ?? []),
+  );
 
   // The chapter-2 sea floor shares chapter 1's materials: patch each material once.
   const waterized = new WeakSet<MeshStandardMaterial>();
@@ -290,6 +360,7 @@ export async function loadScenePackage(
       }
     });
     for (const proxy of fuzzProxies) makeShellFuzz(proxy);
+    modules.prepare(pack);
     pack.updateMatrixWorld(true);
     pack.traverse((object) => {
       // The skirt runs under every chapter, so it is always drawn.
@@ -297,8 +368,6 @@ export async function loadScenePackage(
         assignChapter(object);
     });
   }
-
-  const findObject = (name: string) => root.getObjectByName(name) ?? null;
 
   const base = await load(pkg.base, onProgress).catch((error: unknown) => {
     disposeLoader();
@@ -371,6 +440,7 @@ export async function loadScenePackage(
     definition.survey && surveyChapter
       ? createSurvey(definition.survey, surveyChapter.centre, effects)
       : null;
+  modules.ready();
   stage.focus.forEach(([name, radius], i) => {
     const node = findObject(name);
     const slot = uniforms.uFocus.value[i];
@@ -420,6 +490,7 @@ export async function loadScenePackage(
     activeChapter = chapter;
     water.setStage(chapter.centre);
     plants?.setStage(chapter.centre);
+    modules.setStage(chapter.centre);
     if (!first) for (const pack of pkg.detail) loadDetailIfIn(pack, chapter);
   };
 
@@ -601,23 +672,38 @@ export async function loadScenePackage(
       plants?.update(seconds);
       plume?.update(delta);
       survey?.update(seconds, delta);
+      modules.update(seconds, delta);
       water.renderCaustics();
     },
     focus(anchor) {
       plume?.focus(anchor);
       survey?.focus(anchor);
+      modules.focus(anchor);
     },
     startCameraShot(anchor, reducedMotion) {
-      if (!survey?.startShot(anchor, reducedMotion)) return false;
-      if (surveyChapter)
-        for (const pack of pkg.detail) loadDetailIfIn(pack, surveyChapter);
+      if (survey?.startShot(anchor, reducedMotion)) {
+        if (surveyChapter)
+          for (const pack of pkg.detail) loadDetailIfIn(pack, surveyChapter);
+        return true;
+      }
+      if (!modules.startCameraShot(anchor, reducedMotion)) return false;
+      // The shot flies somewhere new: have that chapter's close-up packs coming.
+      const node = findObject(anchor);
+      if (node) {
+        const chapter = chapterOf(node.getWorldPosition(new Vector3()));
+        for (const pack of pkg.detail) loadDetailIfIn(pack, chapter);
+      }
       return true;
     },
     updateCameraShot(seconds, delta) {
-      return survey?.updateShot(seconds, delta) ?? false;
+      return (
+        survey?.updateShot(seconds, delta) ||
+        modules.updateCameraShot(seconds, delta)
+      );
     },
     cancelCameraShot() {
       survey?.cancelShot();
+      modules.cancelCameraShot();
     },
     dispose() {
       disposed = true;
@@ -625,6 +711,7 @@ export async function loadScenePackage(
       for (const item of uploadQueue.splice(0)) item.done();
       plume?.dispose();
       survey?.dispose();
+      modules.dispose();
       plants?.dispose();
       water.dispose();
       disposeLoader();

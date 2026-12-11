@@ -37,7 +37,7 @@ import {
   type WebGLProgramParametersWithUniforms,
   type WebGLRenderer,
 } from 'three';
-import type { Look, Stage } from './definition';
+import type { Look, SceneModule, ShaderHooks, Stage } from './definition';
 import { seededRandom } from './random';
 
 /**
@@ -429,6 +429,9 @@ const OUTGOING_GLSL = /* glsl */ `
       outgoingLight += vec3(0.45, 0.85, 1.0) * scanLine * k * 0.55;
     }
   }
+`;
+
+const FINISH_GLSL = /* glsl */ `
   outgoingLight = grade(applyWater(outgoingLight, vWPos));
   #include <opaque_fragment>`;
 
@@ -456,18 +459,23 @@ export interface WaterMaterialData {
   scanK?: number;
 }
 
-/** Patches a glTF standard material with the shared water code. */
+/**
+ * Patches a glTF standard material with the shared water code and the hooks of the scene's modules. Only
+ * hooks of the modules passed in are compiled, and their names are part of the program cache key.
+ */
 export function waterize(
   material: MeshStandardMaterial,
   uniforms: WaterUniforms,
-  {
+  options: WaterizeOptions = {},
+  modules: readonly SceneModule[] = [],
+) {
+  const {
     sway = 0,
     wiggle = 0,
     fishLength = 0.055,
     sand = false,
     sunOcclusion = false,
-  }: WaterizeOptions = {},
-) {
+  } = options;
   const uSway = { value: sway };
   const uWiggle = { value: wiggle };
   const uFishLen = { value: fishLength };
@@ -475,23 +483,56 @@ export function waterize(
   const sunVisibility = sunOcclusion
     ? ' * (1.0 - clamp(vSunOcclusion, 0.0, 1.0))'
     : '';
+  const hooks = modules.flatMap((module) => module.shader ?? []);
+  const joined = (pick: (hooks: ShaderHooks) => string | undefined) =>
+    hooks
+      .map(pick)
+      .filter((code) => code)
+      .join('\n');
+  const perMaterial: NonNullable<ShaderHooks['perMaterial']> = Object.assign(
+    {},
+    ...hooks.map((h) => h.perMaterial),
+  );
+  const perMaterialGlsl = Object.keys(perMaterial)
+    .map((name) => `uniform float ${name};`)
+    .join('\n');
+  const albedo = [
+    joined((h) => h.albedo),
+    sand ? joined((h) => h.ground?.albedo) : '',
+  ]
+    .filter((code) => code)
+    .join('\n');
+  const normal = sand ? joined((h) => h.ground?.normal) : '';
+  const tint = joined((h) => h.tint);
   material.dithering = true;
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
-    const data = material.userData as WaterMaterialData;
-    Object.assign(shader.uniforms, uniforms, {
-      uSway,
-      uWiggle,
-      uFishLen,
-      uPlumeK: { value: data.plumeK ?? (wiggle > 0 ? 0 : sand ? 1 : 0) },
-      uAlbFloor: { value: data.albedoFloor ?? 0 },
-      uScanK: { value: data.scanK ?? (wiggle > 0 ? 0 : 1) },
-    });
+    const data = material.userData as WaterMaterialData &
+      Record<string, number | undefined>;
+    const weights: Record<string, IUniform> = {};
+    for (const [name, weight] of Object.entries(perMaterial))
+      weights[name] = { value: weight(options, data) };
+    Object.assign(
+      shader.uniforms,
+      uniforms,
+      {
+        uSway,
+        uWiggle,
+        uFishLen,
+        uPlumeK: { value: data.plumeK ?? (wiggle > 0 ? 0 : sand ? 1 : 0) },
+        uAlbFloor: { value: data.albedoFloor ?? 0 },
+        uScanK: { value: data.scanK ?? (wiggle > 0 ? 0 : 1) },
+      },
+      ...hooks.map((h) => h.uniforms),
+      weights,
+    );
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>\nvarying vec3 vWPos;\nuniform float uTime, uSway, uWiggle, uFishLen;
         ${occlusionVarying}
-        ${sunOcclusion ? 'attribute float _sun_occlusion;' : ''}`,
+        ${sunOcclusion ? 'attribute float _sun_occlusion;' : ''}
+        ${perMaterialGlsl}
+        ${joined((h) => h.vertexDeclarations)}`,
       )
       .replace(
         '#include <begin_vertex>',
@@ -512,7 +553,8 @@ export function waterize(
           #endif
           float w = clamp((0.18 * uFishLen - position.x) / (0.64 * uFishLen), 0.0, 1.0);
           transformed.z += uWiggle * w * w * sin(uTime * 13.0 - position.x * (4.95 / uFishLen) + fph);
-        }`,
+        }
+        ${joined((h) => h.vertex)}`,
       )
       .replace(
         '#include <project_vertex>',
@@ -529,7 +571,10 @@ export function waterize(
         '#include <common>',
         `#include <common>\nvarying vec3 vWPos;\n${WATER_GLSL}
         uniform float uPlumeK, uAlbFloor, uScanK; uniform vec3 uPlumeAxis; uniform vec4 uScan, uScanDir;
-        ${occlusionVarying}`,
+        ${occlusionVarying}
+        ${perMaterialGlsl}
+        ${joined((h) => h.declarations)}
+        ${sand ? joined((h) => h.ground?.declarations) : ''}`,
       )
       .replace(
         '#include <lights_fragment_begin>',
@@ -540,9 +585,22 @@ export function waterize(
         .replace('#include <map_pars_fragment>', SAND_PARS_GLSL)
         .replace('#include <map_fragment>', SAND_MAP_GLSL)
         .replace('#include <normal_fragment_maps>', SAND_NORMAL_GLSL);
+    if (albedo)
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>\n${albedo}`,
+      );
+    if (normal)
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>\n${normal}`,
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <map_fragment>', ALBEDO_FLOOR_GLSL)
-      .replace('#include <opaque_fragment>', OUTGOING_GLSL);
+      .replace(
+        '#include <opaque_fragment>',
+        `${OUTGOING_GLSL}${tint}${FINISH_GLSL}`,
+      );
   };
   const programKey =
     wiggle > 0
@@ -552,8 +610,9 @@ export function waterize(
         : sand
           ? 'water-sand'
           : 'water';
+  const moduleKey = modules.map((module) => module.name).join(',');
   material.customProgramCacheKey = () =>
-    sunOcclusion ? `${programKey}-sun-occlusion` : programKey;
+    `${sunOcclusion ? `${programKey}-sun-occlusion` : programKey}|${moduleKey}`;
   material.needsUpdate = true;
 }
 
