@@ -24,8 +24,11 @@ vi.mock('./environment', () => ({
   createEnvironment: () => ({ update() {}, dispose() {} }),
   swayOffset: (_seconds: number, out: Vector3) => out.set(0, 0, 0),
 }));
-vi.mock('./underwater/localPackages', () => ({
-  findLocalPackage: () => ({}),
+vi.mock('@/scenes/registry', () => ({
+  findScenePackage: () => ({
+    package: {},
+    definition: async () => ({}),
+  }),
 }));
 vi.mock('./underwater/scenePackage', () => ({ loadScenePackage: vi.fn() }));
 

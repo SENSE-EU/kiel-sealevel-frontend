@@ -24,10 +24,10 @@ import {
   createSurvey,
   type EffectContext,
   type Overlay,
-  type PlumeConfig,
-  type SurveyConfig,
 } from './effects';
 import { batchPileShells } from './pileShells';
+import type { ScenePackage } from '@/scenes/types';
+import type { SceneDefinition } from './definition';
 import { createVegetation, type VegetationData } from './vegetation';
 import {
   createUniforms,
@@ -36,28 +36,6 @@ import {
   WATER_GLSL,
   waterize,
 } from './water';
-
-/**
- * A scene the 3D team delivers as several files rather than one GLB: a base pack with the sea floor and
- * every anchor, chapter packs fetched up front, instanced vegetation, and close-up texture packs fetched
- * when the camera gets near their object.
- */
-export interface ScenePackage {
-  /** Folder the files are served from, ending in `/`. */
-  root: string;
-  /** Sea floor, props and every viewpoint and hotspot node. */
-  base: string;
-  /** Sites along one seabed, far enough apart that the fog hides one from the other. */
-  chapters: { id: string; centre: [number, number, number]; pack?: string }[];
-  vegetation?: { meshes: string; instances: string };
-  detail: { file: string; objects: string[]; radius: number }[];
-  /** The chapter subjects the light gathers on: anchor node and radius in metres. */
-  focus: [anchor: string, radius: number][];
-  /** The dissolving fill at an open casing, shown at its hotspot. */
-  plume?: PlumeConfig;
-  /** A survey AUV flying lanes over one chapter, featured at its hotspot. */
-  survey?: SurveyConfig & { chapter: string };
-}
 
 export interface LoadedPackage {
   root: Group;
@@ -104,6 +82,7 @@ function texturesOf(root: Object3D) {
 
 export async function loadScenePackage(
   pkg: ScenePackage,
+  definition: SceneDefinition,
   renderer: WebGLRenderer,
   scene: Scene,
   camera: PerspectiveCamera,
@@ -379,15 +358,17 @@ export async function loadScenePackage(
     overlay,
     assignChapter,
   };
-  const plume = pkg.plume ? createPlume(pkg.plume, effects) : null;
+  const plume = definition.plume
+    ? createPlume(definition.plume, effects)
+    : null;
   const surveyChapter = chapters.find(
-    (chapter) => chapter.id === pkg.survey?.chapter,
+    (chapter) => chapter.id === definition.survey?.chapter,
   );
   const survey =
-    pkg.survey && surveyChapter
-      ? createSurvey(pkg.survey, surveyChapter.centre, effects)
+    definition.survey && surveyChapter
+      ? createSurvey(definition.survey, surveyChapter.centre, effects)
       : null;
-  pkg.focus.forEach(([name, radius], i) => {
+  definition.focus.forEach(([name, radius], i) => {
     const node = findObject(name);
     const slot = uniforms.uFocus.value[i];
     if (node && slot) {

@@ -14,6 +14,7 @@ import {
   type Mesh,
   type Object3D,
 } from 'three';
+import { findScenePackage } from '@/scenes/registry';
 import { AnchorHighlight } from './AnchorHighlight';
 import { checkBudget } from './budget';
 import {
@@ -28,7 +29,6 @@ import { loadModel } from './loadModel';
 import { createPlaceholderScene } from './placeholderScene';
 import type { SceneLook } from './SceneLook';
 import { themeForSlug, type SceneTheme } from './themes';
-import { findLocalPackage } from './underwater/localPackages';
 
 /** Pixels of page UI covering each edge of the scene. */
 export interface Insets {
@@ -138,17 +138,21 @@ export class SceneEngine {
     source: ModelSource | null,
     onProgress: (fraction: number) => void,
   ): Promise<Set<string>> {
-    const local = await findLocalPackage(this.slug);
+    const local = await findScenePackage(this.slug);
     if (this.disposed) return new Set();
     if (local) {
       // The package brings its own water and light.
       this.look.dispose();
       try {
         // Only scenes with a package need the underwater code, so it loads on demand.
-        const { loadScenePackage } = await import('./underwater/scenePackage');
+        const [{ loadScenePackage }, definition] = await Promise.all([
+          import('./underwater/scenePackage'),
+          local.definition(),
+        ]);
         if (this.disposed) return new Set();
         const loaded = await loadScenePackage(
-          local,
+          local.package,
+          definition,
           this.renderer,
           this.scene,
           this.camera,
