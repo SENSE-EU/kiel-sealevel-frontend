@@ -53,6 +53,23 @@ plus the S1 sea floor and fauna:
 
 The labels are written in the page language (set from React with `SceneEngine.setLocale`).
 
+The S2 seagrass meadow (`seagrass-meadow`, version of 4 Dec 2026) is one site, 3-4 m deep, with a single chapter. Its
+package is the base pack (`seabed_scene.glb`: seabed, stones, pier, monitoring station, planting frames, anchors) and
+the vegetation (`vegetation.glb`, `vegetation_instances.json`), with no close-up packs. Its definition
+(`src/scenes/seagrass-meadow/`) uses the `fjord` look, batches vegetation per 4 m cell with distance culling, and
+switches on these modules:
+
+- `rippleGround`: wave ripples on clean sand, grain, detritus, and the packed-shell floor of the mussel bed (its
+  position and the ripple direction are options, not literals);
+- `eelgrass`: painted alpha-tested blade cards with a per-clump tint, and no shadow pass for thin plants;
+- `mussels` (shared with munitions): the mussel shell textures;
+- `waterSurface`: the surface at 3.6 m with Snell's window, seen from below.
+
+Anchors in the S2 model: viewpoints `vp_meadow` (start), `vp_restoration`, `vp_monitor`, `vp_mussel`; hotspots
+`hs_seagrass`, `hs_warming`, `hs_heat`, `hs_arrivals`, `hs_planting`, `hs_actionplan`. The model also has
+`hs_heat_eelgrass`, `hs_heat_mussel` and `hs_heat_wrack`, unused by the reference viewer's tour. `anchors.test.ts` checks
+that every mock anchor exists in the base GLB of each scene whose files are in the repository.
+
 The package files live in `public/local/scenes/<slug>/` and ship with the build; when they are there, the app
 uses them for that scene instead of the CMS model, and falls back to the CMS model when they are not. The S1 files
 (`seabed_scene.glb`, `chapter_mine.glb`, `vegetation.glb`, `vegetation_instances.json`, `detail_mine.glb`,
@@ -61,6 +78,19 @@ exception to the no-GLB rule in `.gitignore`. To take a new delivery, copy those
 against the viewer in the delivery (`python -m http.server` in its folder) before shipping, with
 `npm run snapshots` (it captures every viewpoint and hotspot with a frozen clock and compares two captures pixel by
 pixel; see `scripts/scene-snapshots.ts`). Run it before merging any change to the shared runtime.
+
+### Taking a new scene
+
+1. Copy the delivery's files to `public/local/scenes/<slug>/` (base GLB, vegetation GLB and JSON, any close-up packs).
+   Add an entry to `src/scenes/registry.ts`.
+2. Paste the reference viewer's `WATER` preset (and its `LOOK` extras) into a new `src/scenes/<slug>/index.ts`, with
+   the stage values from the viewer.
+3. Diff the reference viewer against the closest existing scene's viewer to find what is new, and write each
+   difference as a scene module.
+4. Add mock content for the slug in `src/content/mock/mockSource.ts`, using the model's anchor names.
+5. Run `npm test` (the anchor test), then `npm run snapshots -- --scene <slug> --out snapshots/<name> --reference
+http://localhost:8000/` with the reference viewer served there, and compare the pairs by eye. Then run the
+   munitions parity check against a baseline from `main`.
 
 The CMS uses the model's node names directly; the frontend does not translate aliases. For the current local
 munitions package, example model nodes include `vp_pile`, `vp_casing`, `vp_survey`, `hs_pile`, `hs_corrosion`,
