@@ -41,3 +41,18 @@ it("every mock anchor exists in the package's base GLB", async () => {
   }
   expect(checked).toBeGreaterThanOrEqual(2);
 });
+
+it('program cache keys differ between scenes', async () => {
+  const keys = async (slug: string) =>
+    (
+      await (await findScenePackage(slug).catch(() => null))?.definition()
+    )?.modules
+      .map((module) => module.name)
+      .join(',');
+  vi.stubGlobal(
+    'fetch',
+    async () =>
+      new Response(null, { headers: { 'content-type': 'model/gltf-binary' } }),
+  );
+  expect(await keys('munitions')).not.toEqual(await keys('seagrass-meadow'));
+});

@@ -1,4 +1,5 @@
 import type { SceneDefinition } from '@/engine/underwater/definition';
+import { rippleGround } from './rippleGround';
 
 export const definition: SceneDefinition = {
   // The `fjord` preset of the 3D team's S2 viewer (4 Dec 2026), and its LOOK. A starting point, still to be
@@ -54,5 +55,10 @@ export const definition: SceneDefinition = {
       ],
     },
   },
-  modules: [],
+  modules: [
+    rippleGround({
+      direction: [0.906, -0.423],
+      musselBed: { centre: [4.5, 4.5], radius: 1.9 },
+    }),
+  ],
 };
