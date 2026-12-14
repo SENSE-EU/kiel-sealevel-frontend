@@ -1,6 +1,6 @@
 /**
  * Captures a scene at every viewpoint and hotspot with a frozen clock, and compares two captures pixel by
- * pixel. It is the check before merging any change to the underwater runtime (docs/adr/0001).
+ * pixel. It is the check before merging any change to the underwater runtime.
  *
  *   npm run snapshots -- --scene munitions --out snapshots/main
  *   npm run snapshots -- --scene munitions --out snapshots/a2 --compare snapshots/main
