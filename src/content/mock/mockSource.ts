@@ -106,7 +106,7 @@ const scenes: MockScene[] = [
     ],
   },
   {
-    slug: 'marine-biodiversity',
+    slug: 'seagrass-meadow',
     title: {
       de: 'Meeresbiodiversität & Wassertemperatur',
       en: 'Marine biodiversity & water temperature',
@@ -116,12 +116,87 @@ const scenes: MockScene[] = [
       en: 'Kiel Fjord · shallow seagrass meadow',
     },
     viewpoints: [
-      { de: 'In der Seegraswiese', en: 'Inside the seagrass meadow' },
-      { de: 'Die Renaturierungsfläche', en: 'The restoration plot' },
-      { de: 'Die Messstation', en: 'The monitoring station' },
-      { de: 'Die Muschelbank am Rand', en: 'The mussel bed at the edge' },
+      {
+        anchor: 'vp_meadow',
+        de: 'In der Seegraswiese',
+        en: 'Inside the seagrass meadow',
+      },
+      {
+        anchor: 'vp_restoration',
+        de: 'Die Renaturierungsfläche',
+        en: 'The restoration plot',
+      },
+      {
+        anchor: 'vp_monitor',
+        de: 'Die Messstation',
+        en: 'The monitoring station on the pier',
+      },
+      {
+        anchor: 'vp_mussel',
+        de: 'Die Muschelbank am Rand',
+        en: "The mussel bed at the meadow's edge",
+      },
     ],
-    hotspots: numbered(1, 6),
+    // The S2 panel texts (CT-07 to CT-12). German copies the English until the translations are signed off.
+    hotspots: [
+      {
+        anchor: 'hs_seagrass',
+        title: { de: 'Seagrass: a super plant', en: 'Seagrass: a super plant' },
+        body: {
+          de: 'Seagrass meadows are all-rounders. Their root and rhizome systems stabilise the seafloor and help protect coastlines from erosion. They provide shelter and food for juvenile fish and many other marine organisms, improve water quality and store large amounts of carbon, particularly in the sediment beneath them. Seagrass grows in shallow, sunlit coastal waters around the world. Yet meadows are declining in many regions. Major causes include excessive nutrient inputs, rising water temperatures and coastal development.',
+          en: 'Seagrass meadows are all-rounders. Their root and rhizome systems stabilise the seafloor and help protect coastlines from erosion. They provide shelter and food for juvenile fish and many other marine organisms, improve water quality and store large amounts of carbon, particularly in the sediment beneath them. Seagrass grows in shallow, sunlit coastal waters around the world. Yet meadows are declining in many regions. Major causes include excessive nutrient inputs, rising water temperatures and coastal development.',
+        },
+      },
+      {
+        anchor: 'hs_warming',
+        title: { de: 'A warming fjord', en: 'A warming fjord' },
+        body: {
+          de: 'Kiel Fjord has always experienced cold winters and warm summers. But alongside these natural seasonal variations, it also experiences short-term temperature extremes. During marine heatwaves, surface water temperatures can rise by more than one degree Celsius in a single day. Such rapid temperature changes can put marine organisms under considerable stress.',
+          en: 'Kiel Fjord has always experienced cold winters and warm summers. But alongside these natural seasonal variations, it also experiences short-term temperature extremes. During marine heatwaves, surface water temperatures can rise by more than one degree Celsius in a single day. Such rapid temperature changes can put marine organisms under considerable stress.',
+        },
+      },
+      {
+        anchor: 'hs_heat',
+        title: {
+          de: 'The effects of rising temperatures',
+          en: 'The effects of rising temperatures',
+        },
+        body: {
+          de: 'Rising temperatures are changing life beneath the surface, but not all species respond in the same way. Mussels react to heat stress by closing their shells. Fish move into cooler waters at greater depths whenever possible. Repeated marine heatwaves can impair the growth and recovery of seagrass and seaweed. While cold-adapted species may increasingly lose suitable habitats, some warm-water species are expanding their range. Gradually, the composition of marine communities in Kiel Fjord is changing.',
+          en: 'Rising temperatures are changing life beneath the surface, but not all species respond in the same way. Mussels react to heat stress by closing their shells. Fish move into cooler waters at greater depths whenever possible. Repeated marine heatwaves can impair the growth and recovery of seagrass and seaweed. While cold-adapted species may increasingly lose suitable habitats, some warm-water species are expanding their range. Gradually, the composition of marine communities in Kiel Fjord is changing.',
+        },
+      },
+      {
+        anchor: 'hs_arrivals',
+        title: {
+          de: 'New arrivals and range-expanding species',
+          en: 'New arrivals and range-expanding species',
+        },
+        body: {
+          de: 'Milder winters are disrupting the seasonal rhythms of the sea. Herring begin spawning earlier, their larvae hatch sooner and need food earlier in the year. But food availability does not necessarily follow the same schedule: shifts in plankton blooms can mean that suitable food is scarce when young herring need it most. Marine communities are changing, too, as new species arrive. One example is the brush-clawed shore crab (Hemigrapsus takanoi), originally from the northwest Pacific, which was first recorded in Kiel Fjord in 2014.',
+          en: 'Milder winters are disrupting the seasonal rhythms of the sea. Herring begin spawning earlier, their larvae hatch sooner and need food earlier in the year. But food availability does not necessarily follow the same schedule: shifts in plankton blooms can mean that suitable food is scarce when young herring need it most. Marine communities are changing, too, as new species arrive. One example is the brush-clawed shore crab (Hemigrapsus takanoi), originally from the northwest Pacific, which was first recorded in Kiel Fjord in 2014.',
+        },
+      },
+      {
+        anchor: 'hs_planting',
+        title: { de: 'Putting it back by hand', en: 'Putting it back by hand' },
+        body: {
+          de: 'Lost seagrass meadows can be restored. Individual shoots are collected from healthy meadows and planted by hand into the seabed at suitable locations. Another method is to sow seagrass seeds, which can also be done by divers. Restoration takes time and patience: when light conditions, water quality and seabed characteristics are favourable, the plants can gradually spread through their underground rhizomes and new shoots. Over time, individual plants can grow into a continuous seagrass meadow.',
+          en: 'Lost seagrass meadows can be restored. Individual shoots are collected from healthy meadows and planted by hand into the seabed at suitable locations. Another method is to sow seagrass seeds, which can also be done by divers. Restoration takes time and patience: when light conditions, water quality and seabed characteristics are favourable, the plants can gradually spread through their underground rhizomes and new shoots. Over time, individual plants can grow into a continuous seagrass meadow.',
+        },
+      },
+      {
+        anchor: 'hs_actionplan',
+        title: {
+          de: 'Working together (Action Plan)',
+          en: 'Working together (Action Plan)',
+        },
+        body: {
+          de: 'The Baltic Sea is an integral part of Schleswig-Holstein’s identity and shapes life throughout the region. It is also home to countless species, yet its ecological condition gives cause for concern. With its Baltic Sea Protection Action Plan 2030, the state sets out how it intends to better protect the sea and safeguard its future together with everyone who cares about it.',
+          en: 'The Baltic Sea is an integral part of Schleswig-Holstein’s identity and shapes life throughout the region. It is also home to countless species, yet its ecological condition gives cause for concern. With its Baltic Sea Protection Action Plan 2030, the state sets out how it intends to better protect the sea and safeguard its future together with everyone who cares about it.',
+        },
+      },
+    ],
   },
   {
     slug: 'stone-reefs',
