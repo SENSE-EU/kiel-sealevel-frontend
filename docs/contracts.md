@@ -39,8 +39,7 @@ which optional behaviour it has is its **scene definition**, `src/scenes/<slug>/
   only contain the modules it uses.
 
 The shared runtime in `src/engine/underwater/` (`water.ts`, `vegetation.ts`, `scenePackage.ts`) holds what every
-scene has: fog, caustics, light shafts, marine snow, chapters, instanced vegetation and close-up packs. See
-[the ADR](adr/0001-shared-underwater-runtime-with-scene-modules.md).
+scene has: fog, caustics, light shafts, marine snow, chapters, instanced vegetation and close-up packs.
 
 The munitions scene's modules (in `src/scenes/munitions/`) are the two "made visible" layers tied to hotspots,
 plus the S1 sea floor and fauna:
