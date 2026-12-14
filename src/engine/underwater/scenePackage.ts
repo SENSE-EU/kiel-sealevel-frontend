@@ -1,63 +1,30 @@
 import {
   AgXToneMapping,
   Box3,
-  Color,
   Group,
-  InstancedMesh,
   MeshStandardMaterial,
+  NeutralToneMapping,
   NoToneMapping,
   Vector3,
-  Vector4,
   type Mesh,
   type Object3D,
   type PerspectiveCamera,
   type Scene,
   type Texture,
-  type WebGLProgramParametersWithUniforms,
   type WebGLRenderer,
 } from 'three';
 import { disposeObject } from '../disposeObject';
 import { createLoader } from '../loadModel';
 import type { SceneLook } from '../SceneLook';
-import {
-  createPlume,
-  createSurvey,
-  type EffectContext,
-  type Overlay,
-  type PlumeConfig,
-  type SurveyConfig,
-} from './effects';
-import { batchPileShells } from './pileShells';
+import type { Overlay } from './effects';
+import type { ScenePackage } from '@/scenes/types';
+import type {
+  ModuleContext,
+  ModuleInstance,
+  SceneDefinition,
+} from './definition';
 import { createVegetation, type VegetationData } from './vegetation';
-import {
-  createUniforms,
-  createWater,
-  LOOK,
-  WATER_GLSL,
-  waterize,
-} from './water';
-
-/**
- * A scene the 3D team delivers as several files rather than one GLB: a base pack with the sea floor and
- * every anchor, chapter packs fetched up front, instanced vegetation, and close-up texture packs fetched
- * when the camera gets near their object.
- */
-export interface ScenePackage {
-  /** Folder the files are served from, ending in `/`. */
-  root: string;
-  /** Sea floor, props and every viewpoint and hotspot node. */
-  base: string;
-  /** Sites along one seabed, far enough apart that the fog hides one from the other. */
-  chapters: { id: string; centre: [number, number, number]; pack?: string }[];
-  vegetation?: { meshes: string; instances: string };
-  detail: { file: string; objects: string[]; radius: number }[];
-  /** The chapter subjects the light gathers on: anchor node and radius in metres. */
-  focus: [anchor: string, radius: number][];
-  /** The dissolving fill at an open casing, shown at its hotspot. */
-  plume?: PlumeConfig;
-  /** A survey AUV flying lanes over one chapter, featured at its hotspot. */
-  survey?: SurveyConfig & { chapter: string };
-}
+import { createUniforms, createWater, WATER_GLSL, waterize } from './water';
 
 export interface LoadedPackage {
   root: Group;
@@ -72,10 +39,8 @@ const TEXTURE_KEYS = [
   'aoMap',
 ] as const;
 type TextureKey = (typeof TEXTURE_KEYS)[number];
-/** A chapter is drawn while the camera is this close to its centre, so a flight between two shows both. */
-const CHAPTER_DRAW_DISTANCE = LOOK.visibility + 4;
-/** Every casing, the mine and the crate grow a thicker turf halo. */
-const TURF_HALO = /^PROP_(Shell|Pile_Shell|Mine|Crate)/;
+/** A chapter is drawn while the camera is this close to its centre (past full fog), so a flight between two shows both. */
+const CHAPTER_DRAW_MARGIN = 4;
 
 /** Phones get no live shadows, smaller caustics, fewer fuzz shells and a lower pixel ratio. */
 export function isPhoneTier() {
@@ -102,8 +67,52 @@ function texturesOf(root: Object3D) {
   return [...out];
 }
 
+/**
+ * Runs the scene's module instances in definition order, and in reverse for `dispose`. A camera shot belongs
+ * to the first module that takes it, and its updates and cancellation go to that module only.
+ */
+export function runModules(instances: readonly ModuleInstance[]) {
+  let shot: ModuleInstance | null = null;
+  return {
+    update(seconds: number, delta: number) {
+      for (const instance of instances) instance.update?.(seconds, delta);
+    },
+    setStage(centre: Vector3) {
+      for (const instance of instances) instance.setStage?.(centre);
+    },
+    prepare(pack: Object3D, kind: 'pack' | 'detail' = 'pack') {
+      for (const instance of instances) instance.prepare?.(pack, kind);
+    },
+    ready() {
+      for (const instance of instances) instance.ready?.();
+    },
+    focus(anchor: string | null) {
+      for (const instance of instances) instance.focus?.(anchor);
+    },
+    startCameraShot(anchor: string, reducedMotion: boolean) {
+      shot = null;
+      for (const instance of instances)
+        if (instance.startCameraShot?.(anchor, reducedMotion)) {
+          shot = instance;
+          return true;
+        }
+      return false;
+    },
+    updateCameraShot(seconds: number, delta: number) {
+      return shot?.updateCameraShot?.(seconds, delta) ?? false;
+    },
+    cancelCameraShot() {
+      shot?.cancelCameraShot?.();
+    },
+    dispose() {
+      for (const instance of [...instances].reverse()) instance.dispose();
+    },
+  };
+}
+
 export async function loadScenePackage(
   pkg: ScenePackage,
+  definition: SceneDefinition,
   renderer: WebGLRenderer,
   scene: Scene,
   camera: PerspectiveCamera,
@@ -112,7 +121,8 @@ export async function loadScenePackage(
   onProgress: (fraction: number) => void,
 ): Promise<LoadedPackage> {
   const phone = isPhoneTier();
-  const uniforms = createUniforms(pkg.root);
+  const { look: waterLook, stage } = definition;
+  const uniforms = createUniforms(waterLook, stage);
   const {
     loadAsync,
     parseAsync,
@@ -125,9 +135,10 @@ export async function loadScenePackage(
     });
   const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
 
-  // AgX, matched to the artist's Cycles renders.
-  renderer.toneMapping = AgXToneMapping;
-  renderer.toneMappingExposure = LOOK.exposure;
+  // AgX unless the look says otherwise, matched to the artist's Cycles renders.
+  renderer.toneMapping =
+    waterLook.tm === 'neutral' ? NeutralToneMapping : AgXToneMapping;
+  renderer.toneMappingExposure = waterLook.exposure;
   renderer.shadowMap.enabled = !phone;
   scene.background = null;
   scene.fog = null;
@@ -166,129 +177,40 @@ export async function loadScenePackage(
     chapter.objects.push(object);
   };
 
+  const findObject = (name: string) => root.getObjectByName(name) ?? null;
+  const context: ModuleContext = {
+    root,
+    scene,
+    renderer,
+    camera,
+    uniforms,
+    waterGlsl: WATER_GLSL,
+    phone,
+    overlay,
+    look: waterLook,
+    stage,
+    packageRoot: pkg.root,
+    chapters,
+    findObject,
+    assignChapter,
+    waterize: (material, options) =>
+      waterize(material, uniforms, options, definition.modules),
+  };
+  const modules = runModules(
+    definition.modules.flatMap((module) => module.setup?.(context) ?? []),
+  );
+
   // The chapter-2 sea floor shares chapter 1's materials: patch each material once.
   const waterized = new WeakSet<MeshStandardMaterial>();
   const occludedMaterials = new WeakMap<
     MeshStandardMaterial,
     MeshStandardMaterial
   >();
-  // The turf facing the camera is baked into the mine's maps; the shells only fringe the silhouette.
-  const fuzzShells = phone ? 2 : 4;
-
-  /**
-   * The mine's fouling fringe: a decimated copy of the prop carrying `_fuzz`, drawn as stacked shells in
-   * one instanced draw. Each shell alpha-tests a strand lattice taken at the base surface position.
-   */
-  function makeShellFuzz(proxy: Mesh) {
-    const geometry = proxy.geometry;
-    const parent = proxy.parent;
-    proxy.removeFromParent();
-    if (!geometry.attributes._fuzz || !parent) return;
-    const material = new MeshStandardMaterial({
-      color: new Color(0.085, 0.072, 0.044),
-      roughness: 1,
-      metalness: 0,
-    });
-    waterize(material, uniforms);
-    const base = material.onBeforeCompile;
-    const fuzzUniforms = {
-      uFuzzLen: { value: 0.03 },
-      uFuzzDen: { value: 170.0 },
-      // The outermost layer would be fully discarded, so it isn't drawn.
-      uShells: { value: fuzzShells + 1 },
-    };
-    material.onBeforeCompile = (
-      shader: WebGLProgramParametersWithUniforms,
-      r: WebGLRenderer,
-    ) => {
-      base.call(material, shader, r);
-      Object.assign(shader.uniforms, fuzzUniforms);
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nattribute float _fuzz;\nuniform float uFuzzLen, uShells;\nvarying vec3 vFBase; varying float vFz, vFh;',
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-          vFh = (float(gl_InstanceID) + 1.0) / uShells;
-          vFz = _fuzz; vFBase = position;
-          float fLen = uFuzzLen * smoothstep(0.12, 0.7, _fuzz);
-          transformed += objectNormal * vFh * fLen;
-          transformed += vec3(0.7, 0.0, 0.35) * fLen * 0.55 * vFh * vFh * sin(uTime * 0.9 + position.x * 9.0 + position.z * 6.0);`,
-        );
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-          uniform float uFuzzDen;
-          varying vec3 vFBase; varying float vFz, vFh;
-          float fzh(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }`,
-        )
-        .replace(
-          '#include <alphatest_fragment>',
-          `{
-            vec3 q = vFBase * uFuzzDen, cell = floor(q), fq = fract(q) - 0.5;
-            float keep = smoothstep(0.12, 0.75, vFz);
-            if (fzh(cell) > keep * 0.95) discard;
-            vec3 jit = vec3(fzh(cell + 1.3), fzh(cell + 2.7), fzh(cell + 4.1)) - 0.5;
-            float tall = 0.45 + 0.55 * fzh(cell + 7.7);
-            if (vFh > tall) discard;
-            float ndv = abs(dot(normalize(vNormal), normalize(vViewPosition)));
-            if (fzh(cell + 5.5) < smoothstep(0.2, 0.65, ndv)) discard;
-            float rad = 0.46 * pow(1.0 - vFh / tall, 0.5) * (0.7 + 0.5 * fzh(cell + 9.1));
-            if (length(fq - jit * 0.45) > rad) discard;
-            diffuseColor.rgb *= mix(0.72, 1.05, vFh / tall) * (0.8 + 0.4 * fzh(cell + 3.3));
-          }
-          #include <alphatest_fragment>`,
-        );
-    };
-    material.customProgramCacheKey = () => 'water-fuzz';
-    const shells = new InstancedMesh(geometry, material, fuzzShells);
-    shells.name = proxy.name;
-    shells.position.copy(proxy.position);
-    shells.quaternion.copy(proxy.quaternion);
-    shells.scale.copy(proxy.scale);
-    shells.receiveShadow = true;
-    parent.add(shells);
-  }
-
-  // Turf halos: footprint centre and half the largest horizontal extent + 0.2 m.
-  const turfHalos = new Map<string, Vector4>();
-  const haloSize = new Vector3();
-  function addTurfHalos(pack: Object3D) {
-    pack.updateMatrixWorld(true);
-    pack.traverse((object) => {
-      if (!(object as Mesh).isMesh || !TURF_HALO.test(object.name)) return;
-      box.setFromObject(object).getCenter(centre);
-      box.getSize(haloSize);
-      turfHalos.set(
-        object.name,
-        new Vector4(
-          centre.x,
-          centre.y,
-          centre.z,
-          Math.max(haloSize.x, haloSize.z) * 0.5 + 0.2,
-        ),
-      );
-    });
-    const slots = uniforms.uTurfPts.value;
-    [...turfHalos.values()]
-      .slice(0, slots.length)
-      .forEach((halo, i) => slots[i]!.copy(halo));
-  }
-
   /** Water, shadows and chapters for a freshly loaded pack. */
   function prepare(pack: Object3D) {
-    addTurfHalos(pack);
-    const fuzzProxies: Mesh[] = [];
     pack.traverse((object) => {
       const mesh = object as Mesh;
       if (!mesh.isMesh) return;
-      if (mesh.name.startsWith('FX_Fuzz_')) {
-        fuzzProxies.push(mesh);
-        return;
-      }
       mesh.receiveShadow = true;
       mesh.castShadow = !mesh.name.startsWith('ENV_');
       let material = mesh.material as MeshStandardMaterial;
@@ -307,15 +229,13 @@ export async function loadScenePackage(
       for (const key of TEXTURE_KEYS)
         if (material[key]) material[key].anisotropy = maxAnisotropy;
       // The sea floor: the seabed chunks and the pile's sand mound, sharing one material.
-      const sand =
-        /^MAT_Seabed_Web/.test(material.name) ||
-        /^ENV_(Seabed(_c\d)?|PileMound)$/.test(mesh.name);
+      const sand = stage.ground.test(mesh.name);
       if (!waterized.has(material)) {
         waterized.add(material);
-        waterize(material, uniforms, { sand, sunOcclusion });
+        context.waterize(material, { sand, sunOcclusion });
       }
     });
-    for (const proxy of fuzzProxies) makeShellFuzz(proxy);
+    modules.prepare(pack);
     pack.updateMatrixWorld(true);
     pack.traverse((object) => {
       // The skirt runs under every chapter, so it is always drawn.
@@ -324,17 +244,12 @@ export async function loadScenePackage(
     });
   }
 
-  const findObject = (name: string) => root.getObjectByName(name) ?? null;
-
   const base = await load(pkg.base, onProgress).catch((error: unknown) => {
     disposeLoader();
     throw error;
   });
   root.add(base.scene);
   prepare(base.scene);
-  // The turf sampler needs the original per-shell footprints queued by prepare().
-  for (const chapter of chapters)
-    chapter.objects = batchPileShells(base.scene, chapter.objects);
 
   const [, vegetation] = await Promise.all([
     Promise.all(
@@ -363,31 +278,29 @@ export async function loadScenePackage(
   ]);
 
   const plants = vegetation
-    ? createVegetation(vegetation[0].scene, vegetation[1], uniforms, chapterOf)
+    ? createVegetation(
+        vegetation[0].scene,
+        vegetation[1],
+        context,
+        definition.modules.flatMap((module) => module.vegetation ?? []),
+        stage.vegetation,
+      )
     : null;
   if (plants) root.add(plants.group);
 
-  const water = createWater(renderer, scene, camera, uniforms, phone);
+  const water = createWater(
+    renderer,
+    scene,
+    camera,
+    uniforms,
+    phone,
+    waterLook,
+    stage,
+  );
   let disposed = false;
 
-  const effects: EffectContext = {
-    root,
-    uniforms,
-    waterGlsl: WATER_GLSL,
-    renderer,
-    camera,
-    overlay,
-    assignChapter,
-  };
-  const plume = pkg.plume ? createPlume(pkg.plume, effects) : null;
-  const surveyChapter = chapters.find(
-    (chapter) => chapter.id === pkg.survey?.chapter,
-  );
-  const survey =
-    pkg.survey && surveyChapter
-      ? createSurvey(pkg.survey, surveyChapter.centre, effects)
-      : null;
-  pkg.focus.forEach(([name, radius], i) => {
+  modules.ready();
+  stage.focus.forEach(([name, radius], i) => {
     const node = findObject(name);
     const slot = uniforms.uFocus.value[i];
     if (node && slot) {
@@ -429,13 +342,13 @@ export async function loadScenePackage(
     item.done();
   };
 
-  let stage: (typeof chapters)[number] | null = null;
+  let activeChapter: (typeof chapters)[number] | null = null;
   const setStage = (chapter: (typeof chapters)[number]) => {
-    if (stage === chapter) return;
-    const first = stage === null;
-    stage = chapter;
+    if (activeChapter === chapter) return;
+    const first = activeChapter === null;
+    activeChapter = chapter;
     water.setStage(chapter.centre);
-    plants?.setStage(chapter.centre);
+    modules.setStage(chapter.centre);
     if (!first) for (const pack of pkg.detail) loadDetailIfIn(pack, chapter);
   };
 
@@ -443,7 +356,8 @@ export async function loadScenePackage(
     for (const chapter of chapters) {
       const dx = near.x - chapter.centre.x;
       const dz = near.z - chapter.centre.z;
-      const visible = Math.hypot(dx, dz) < CHAPTER_DRAW_DISTANCE;
+      const visible =
+        Math.hypot(dx, dz) < waterLook.visibility + CHAPTER_DRAW_MARGIN;
       if (chapter.visible === visible) continue;
       chapter.visible = visible;
       for (const object of chapter.objects) object.visible = visible;
@@ -481,7 +395,10 @@ export async function loadScenePackage(
           disposeObject(gltf.scene);
           return;
         }
-        const fuzz: Mesh[] = [];
+        // Modules may swap what a pack holds for their own objects (the fouling shells); those stay.
+        const delivered = new Set<Object3D>();
+        gltf.scene.traverse((object) => delivered.add(object));
+        modules.prepare(gltf.scene, 'detail');
         const drop: Mesh[] = [];
         const swaps: [
           MeshStandardMaterial,
@@ -490,11 +407,7 @@ export async function loadScenePackage(
         ][] = [];
         gltf.scene.traverse((object) => {
           const mesh = object as Mesh;
-          if (!mesh.isMesh) return;
-          if (mesh.name.startsWith('FX_Fuzz_')) {
-            fuzz.push(mesh);
-            return;
-          }
+          if (!mesh.isMesh || !delivered.has(object)) return;
           const target = findObject(mesh.name) as Mesh | null;
           const sharp = mesh.material as MeshStandardMaterial;
           if (target)
@@ -510,7 +423,6 @@ export async function loadScenePackage(
           drop.push(mesh);
         });
         for (const mesh of drop) mesh.removeFromParent();
-        for (const proxy of fuzz) makeShellFuzz(proxy);
         const uploadStart = performance.now();
         const compileStart = uploadStart;
         await Promise.all([
@@ -592,19 +504,14 @@ export async function loadScenePackage(
   }
   camera.position.copy(keep.position);
   camera.quaternion.copy(keep.quaternion);
-  stage = null;
+  activeChapter = null;
 
   let sinceDetailCheck = 0;
   const look: SceneLook = {
-    swayScale: 0.25,
-    pinRange: LOOK.visibility,
+    swayScale: stage.swayScale,
+    pinRange: waterLook.visibility,
     // Nothing past full fog needs drawing.
-    camera: {
-      near: 0.05,
-      far: LOOK.visibility,
-      horizontalFov: 61.9,
-      maxVerticalFov: 74,
-    },
+    camera: { ...stage.camera, far: waterLook.visibility },
     maxPixelRatio: phone ? 1.5 : 2,
     pixelBudget: phone ? 1_000_000 : 2_500_000,
     idleFps: phone ? 30 : undefined,
@@ -618,33 +525,33 @@ export async function loadScenePackage(
         loadDetailNear(camera.position);
       }
       pumpUploads();
-      plants?.update(seconds);
-      plume?.update(delta);
-      survey?.update(seconds, delta);
+      modules.update(seconds, delta);
       water.renderCaustics();
     },
     focus(anchor) {
-      plume?.focus(anchor);
-      survey?.focus(anchor);
+      modules.focus(anchor);
     },
     startCameraShot(anchor, reducedMotion) {
-      if (!survey?.startShot(anchor, reducedMotion)) return false;
-      if (surveyChapter)
-        for (const pack of pkg.detail) loadDetailIfIn(pack, surveyChapter);
+      if (!modules.startCameraShot(anchor, reducedMotion)) return false;
+      // The shot flies somewhere new: have that chapter's close-up packs coming.
+      const node = findObject(anchor);
+      if (node) {
+        const chapter = chapterOf(node.getWorldPosition(new Vector3()));
+        for (const pack of pkg.detail) loadDetailIfIn(pack, chapter);
+      }
       return true;
     },
     updateCameraShot(seconds, delta) {
-      return survey?.updateShot(seconds, delta) ?? false;
+      return modules.updateCameraShot(seconds, delta);
     },
     cancelCameraShot() {
-      survey?.cancelShot();
+      modules.cancelCameraShot();
     },
     dispose() {
       disposed = true;
       detailRequests.abort();
       for (const item of uploadQueue.splice(0)) item.done();
-      plume?.dispose();
-      survey?.dispose();
+      modules.dispose();
       plants?.dispose();
       water.dispose();
       disposeLoader();

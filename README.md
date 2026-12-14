@@ -27,6 +27,7 @@ it gets hidden.
 | `npm run dev:mock`                         | Run on placeholder content       |
 | `npm run build`                            | Type-check and build             |
 | `npm run lint` / `typecheck` / `test`      | Checks, also run by CI           |
+| `npm run snapshots`                        | Capture scenes for pixel compare |
 | `npm run format`                           | Format with Prettier             |
 | `npm run contracts:sync`                   | Copy the CMS's API schemas in    |
 | `docker build -t kiel-sealevel-frontend .` | Production image, serves on 8080 |
@@ -41,13 +42,16 @@ src/
   components/  UI, with the scene overlay (pins, panel, list, viewpoints) in components/scene
   content/     CMS access behind the ContentSource interface: public API client, mock, locale fallback
   engine/      Everything Three.js. Knows anchors, not the CMS or React (except the useSceneEngine hook)
+  scenes/      One folder per 3D team scene: its scene definition (look, stage, modules) and registry
   i18n/        UI strings. Editorial text is localised in Strapi instead
   state/       Visited hotspots, kept in localStorage
 ```
 
 - Three.js is its own chunk. The landing page is readable and usable before it arrives, and its 3D backdrop always uses the
   built-in scenes, so no GLB downloads until a visitor picks a scene.
-- Each scene's look (colours, water, light) comes from `src/engine/themes.ts`, chosen by slug.
+- The card tint, loading backdrop and built-in placeholder scene of each scene come from `src/engine/themes.ts`, chosen by
+  slug. The underwater look of a 3D team scene (water, light, caustics) comes from its scene definition in
+  `src/scenes/<slug>/`; see [docs/contracts.md](docs/contracts.md).
 - The font (Plus Jakarta Sans) is self-hosted, so visitors make no requests to Google.
 - Hotspot pins are real DOM buttons positioned over the canvas, so they work with touch, keyboard and screen readers.
 - If the CMS is down the reverse proxy serves its cached copy. With nothing cached, the app shows a message and a retry.

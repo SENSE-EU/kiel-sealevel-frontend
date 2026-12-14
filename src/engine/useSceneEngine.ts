@@ -2,6 +2,22 @@ import { useEffect, useRef, useState } from 'react';
 import { preloadScene } from './preloadScene';
 import type { ModelSource, SceneEngine } from './SceneEngine';
 
+declare global {
+  interface Window {
+    /** Development only: for the snapshot script (scripts/scene-snapshots.ts). */
+    __sceneEngine?: SceneEngine;
+    __sceneAnchors?: string[];
+  }
+}
+
+/** Development only: `?clock=<seconds>` freezes the scene's clock so captures repeat exactly. */
+function frozenClock() {
+  if (!import.meta.env.DEV) return undefined;
+  const value = new URLSearchParams(window.location.search).get('clock');
+  const seconds = value === null ? NaN : Number(value);
+  return Number.isFinite(seconds) ? seconds : undefined;
+}
+
 type Loaded =
   | { key: string; engine: SceneEngine; anchors: ReadonlySet<string> }
   | { key: string; unsupported: true };
@@ -32,13 +48,22 @@ export function useSceneEngine(
         // Three.js is most of the scene page's code; the page around it shows while it arrives.
         const { SceneEngine } = await import('./SceneEngine');
         if (!active) return;
-        engine = new SceneEngine(containerRef.current!, slug);
+        const frozenSeconds = frozenClock();
+        engine = new SceneEngine(
+          containerRef.current!,
+          slug,
+          frozenSeconds === undefined ? {} : { frozenSeconds },
+        );
         const source: ModelSource | null = modelUrl
           ? { url: modelUrl, ...(sizeBytes !== undefined && { sizeBytes }) }
           : null;
         const anchors = await engine.load(source, (fraction) => {
           if (active) setProgress(Math.round(fraction * 100));
         });
+        if (import.meta.env.DEV && active) {
+          window.__sceneEngine = engine;
+          window.__sceneAnchors = [...anchors];
+        }
         if (active) setLoaded({ key, engine, anchors });
       } catch (error) {
         console.error('[scene] WebGL is unavailable', error);

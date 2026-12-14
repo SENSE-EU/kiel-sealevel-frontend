@@ -14,6 +14,7 @@ import {
   type Mesh,
   type Object3D,
 } from 'three';
+import { findScenePackage } from '@/scenes/registry';
 import { AnchorHighlight } from './AnchorHighlight';
 import { checkBudget } from './budget';
 import {
@@ -28,7 +29,6 @@ import { loadModel } from './loadModel';
 import { createPlaceholderScene } from './placeholderScene';
 import type { SceneLook } from './SceneLook';
 import { themeForSlug, type SceneTheme } from './themes';
-import { findLocalPackage } from './underwater/localPackages';
 
 /** Pixels of page UI covering each edge of the scene. */
 export interface Insets {
@@ -91,12 +91,16 @@ export class SceneEngine {
   private readonly framePacer = new FramePacer();
   private lastFrame: number | null = null;
   private lastRender: number | null = null;
+  /** Development only: every frame sees this time and a zero delta, so captures repeat exactly. */
+  private readonly frozenSeconds: number | undefined;
 
   /** Throws if WebGL isn't available; the UI then falls back to the plain list. */
   constructor(
     private readonly container: HTMLElement,
     private readonly slug: string,
+    options: { frozenSeconds?: number } = {},
   ) {
+    this.frozenSeconds = options.frozenSeconds;
     this.renderer = new WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
@@ -134,17 +138,21 @@ export class SceneEngine {
     source: ModelSource | null,
     onProgress: (fraction: number) => void,
   ): Promise<Set<string>> {
-    const local = await findLocalPackage(this.slug);
+    const local = await findScenePackage(this.slug);
     if (this.disposed) return new Set();
     if (local) {
       // The package brings its own water and light.
       this.look.dispose();
       try {
         // Only scenes with a package need the underwater code, so it loads on demand.
-        const { loadScenePackage } = await import('./underwater/scenePackage');
+        const [{ loadScenePackage }, definition] = await Promise.all([
+          import('./underwater/scenePackage'),
+          local.definition(),
+        ]);
         if (this.disposed) return new Set();
         const loaded = await loadScenePackage(
-          local,
+          local.package,
+          definition,
           this.renderer,
           this.scene,
           this.camera,
@@ -478,12 +486,12 @@ export class SceneEngine {
       this.lastFrame = this.lastRender = null;
       return;
     }
-    const frameDelta = Math.min(
-      (time - (this.lastFrame ?? time)) / 1000,
-      MAX_FRAME_SECONDS,
-    );
+    const frozen = this.frozenSeconds !== undefined;
+    const frameDelta = frozen
+      ? 0
+      : Math.min((time - (this.lastFrame ?? time)) / 1000, MAX_FRAME_SECONDS);
     this.lastFrame = time;
-    const seconds = time / 1000;
+    const seconds = this.frozenSeconds ?? time / 1000;
 
     const scripted = this.look.updateCameraShot?.(seconds, frameDelta);
     if (
@@ -494,10 +502,9 @@ export class SceneEngine {
       )
     )
       return;
-    const delta = Math.min(
-      (time - (this.lastRender ?? time)) / 1000,
-      MAX_FRAME_SECONDS,
-    );
+    const delta = frozen
+      ? 0
+      : Math.min((time - (this.lastRender ?? time)) / 1000, MAX_FRAME_SECONDS);
     this.lastRender = time;
     if (scripted)
       this.rig.moveTo(
