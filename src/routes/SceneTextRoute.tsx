@@ -6,17 +6,31 @@ import { LanguageSwitch } from '@/components/LanguageSwitch';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { RichText } from '@/components/RichText';
 import { ChevronLeft } from '@/components/scene/icons';
+import { filterByAnchors } from '@/content/anchors';
 import { useScene } from '@/content/hooks';
 import { cardMedia } from '@/content/media';
+import { useModelAnchors } from '@/content/modelAnchors';
 import type { Scene } from '@/content/types';
 import type { Locale } from '@/i18n/locales';
 import { useLocale } from './LocaleLayout';
 import { NotFoundRoute } from './NotFoundRoute';
 
 /** Every station of a scene as one plain page: for screen readers, keyboards and devices without 3D. */
-function SceneText({ scene, locale }: { scene: Scene; locale: Locale }) {
+function SceneText({
+  scene,
+  locale,
+  anchors,
+}: {
+  scene: Scene;
+  locale: Locale;
+  /** The model's node names, when known: the stations the 3D view shows, numbered the same way. */
+  anchors: ReadonlySet<string> | null;
+}) {
   const { t } = useTranslation();
-  const total = scene.hotspots.length;
+  const hotspots = anchors
+    ? filterByAnchors(scene.hotspots, anchors, 'hotspot')
+    : scene.hotspots;
+  const total = hotspots.length;
   useEffect(() => {
     document.title = `${scene.title} · ${t('scene.textVersion')} · SEALEVEL Kiel`;
     return () => {
@@ -51,7 +65,7 @@ function SceneText({ scene, locale }: { scene: Scene; locale: Locale }) {
         )}
 
         <ol className="mt-10 space-y-12">
-          {scene.hotspots.map((hotspot, index) => {
+          {hotspots.map((hotspot, index) => {
             const titleId = `station-${hotspot.id}`;
             const media = cardMedia(hotspot);
             return (
@@ -137,7 +151,9 @@ export function SceneTextRoute() {
   const { slug = '' } = useParams();
   const locale = useLocale();
   const scene = useScene(slug, locale);
-  if (scene.status === 'loading')
+  const ready = scene.status === 'ready' ? scene.data : null;
+  const anchors = useModelAnchors(slug, ready?.model?.url ?? null);
+  if (scene.status === 'loading' || (ready && anchors === undefined))
     return (
       <div className="flex h-dvh items-center justify-center">
         <LoadingIndicator label={t('status.loading')} />
@@ -146,5 +162,7 @@ export function SceneTextRoute() {
   if (scene.status === 'error')
     return <ContentUnavailable onRetry={scene.retry} />;
   if (!scene.data) return <NotFoundRoute />;
-  return <SceneText scene={scene.data} locale={locale} />;
+  return (
+    <SceneText scene={scene.data} locale={locale} anchors={anchors ?? null} />
+  );
 }

@@ -130,18 +130,19 @@ export function SceneExperience({
     hotspots.length > 0 && hotspots.every((h) => visited.includes(h.id));
   const [allSeenOnArrival] = useState(allSeen);
   const [offeredEnd, setOfferedEnd] = useState(false);
-  const closeHotspot = () => {
+  // Stable, so the open card's key listener (useCardKeys) isn't re-attached on every render.
+  const closeHotspot = useCallback(() => {
     setActiveHotspotId(null);
     if (allSeen && !allSeenOnArrival && !offeredEnd) {
       setOfferedEnd(true);
       setFinished(true);
     }
-  };
-  const finishTopic = () => {
+  }, [allSeen, allSeenOnArrival, offeredEnd, setFinished]);
+  const finishTopic = useCallback(() => {
     setOfferedEnd(true);
     setActiveHotspotId(null);
     setFinished(true);
-  };
+  }, [setFinished]);
   // Previous / Next on a card: that station opens and the layout is on it, so closing the card lands there.
   const goToStation = useCallback(
     (id: string) => {
