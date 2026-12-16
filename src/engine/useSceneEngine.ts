@@ -27,7 +27,15 @@ export type EngineState =
   | { status: 'ready'; engine: SceneEngine; anchors: ReadonlySet<string> }
   | { status: 'unsupported' };
 
-/** Creates the engine and (re)loads the model when its URL changes, not when texts change. */
+/** How long to wait for the browser to give a lost context back before asking for a new one. */
+const RESTORE_WAIT_MS = 5000;
+/** Losing the context this often on one page means the device can't hold the scene: show the list. */
+const MAX_CONTEXT_LOSSES = 3;
+
+/**
+ * Creates the engine and (re)loads the model when its URL changes, not when texts change. When the GPU
+ * drops the WebGL context the engine is built again, which reloads the model from the browser cache.
+ */
 export function useSceneEngine(
   slug: string,
   modelUrl: string | null,
@@ -36,11 +44,40 @@ export function useSceneEngine(
   const containerRef = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [progress, setProgress] = useState(0);
-  const key = modelUrl ?? 'fallback';
+  // Bumped to build the engine again after a context loss.
+  const [generation, setGeneration] = useState(0);
+  const losses = useRef(0);
+  const key = `${modelUrl ?? 'fallback'}#${generation}`;
+
+  // Each scene gets its own allowance of losses.
+  useEffect(() => {
+    losses.current = 0;
+  }, [slug, modelUrl]);
 
   useEffect(() => {
     let active = true;
     let engine: SceneEngine | null = null;
+    let stopWatching: (() => void) | null = null;
+    let restoreTimer: ReturnType<typeof setTimeout> | undefined;
+
+    function rebuild() {
+      clearTimeout(restoreTimer);
+      if (active) setGeneration((value) => value + 1);
+    }
+
+    function contextLost() {
+      if (!active) return;
+      losses.current++;
+      console.warn('[scene] WebGL context lost', losses.current);
+      if (losses.current >= MAX_CONTEXT_LOSSES) {
+        setLoaded({ key, unsupported: true });
+        return;
+      }
+      // Shows the loading state again until the new engine is ready.
+      setLoaded(null);
+      setProgress(0);
+      restoreTimer = setTimeout(rebuild, RESTORE_WAIT_MS);
+    }
 
     async function start() {
       try {
@@ -54,6 +91,7 @@ export function useSceneEngine(
           slug,
           frozenSeconds === undefined ? {} : { frozenSeconds },
         );
+        stopWatching = engine.onContextLoss(contextLost, rebuild);
         const source: ModelSource | null = modelUrl
           ? { url: modelUrl, ...(sizeBytes !== undefined && { sizeBytes }) }
           : null;
@@ -74,6 +112,8 @@ export function useSceneEngine(
 
     return () => {
       active = false;
+      clearTimeout(restoreTimer);
+      stopWatching?.();
       engine?.dispose();
       setProgress(0);
     };

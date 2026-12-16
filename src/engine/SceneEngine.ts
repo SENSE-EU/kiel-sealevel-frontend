@@ -349,6 +349,27 @@ export class SceneEngine {
     };
   }
 
+  /**
+   * Calls `lost` when the GPU takes this renderer's context away (a driver reset, or a phone reclaiming
+   * memory while the tab was in the background) and `restored` when the browser offers it back. Nothing
+   * drawn survives a loss, so the caller builds a new engine rather than patching this one. Returns the
+   * function to stop listening.
+   */
+  onContextLoss(lost: () => void, restored: () => void) {
+    const canvas = this.renderer.domElement;
+    const handleLost = (event: Event) => {
+      // Without this the browser never offers the context back.
+      event.preventDefault();
+      lost();
+    };
+    canvas.addEventListener('webglcontextlost', handleLost);
+    canvas.addEventListener('webglcontextrestored', restored);
+    return () => {
+      canvas.removeEventListener('webglcontextlost', handleLost);
+      canvas.removeEventListener('webglcontextrestored', restored);
+    };
+  }
+
   dispose() {
     this.disposed = true;
     this.renderer.setAnimationLoop(null);
