@@ -66,13 +66,16 @@ for (const { locale, heading, pin, title } of LOCALES) {
 
       // Pins follow the drifting camera, so the list is what a test can click reliably.
       await expect(page.getByRole('button', { name: pin })).toBeVisible();
-      await page
-        .getByRole('listitem')
-        .getByRole('button', { name: title })
-        .click();
-      await expect(
-        page.getByRole('heading', { name: title, exact: true }),
-      ).toBeVisible();
+      // On phones a card at the side of the strip first slides to the middle and opens on the next tap, so
+      // tap as a person would until it is open.
+      const heading = page.getByRole('heading', { name: title, exact: true });
+      await expect(async () => {
+        await page
+          .getByRole('listitem')
+          .getByRole('button', { name: title })
+          .click();
+        await expect(heading).toBeVisible({ timeout: 5_000 });
+      }).toPass({ timeout: 60_000 });
       await expectNoSidewaysScroll(page);
       expect(errors).toEqual([]);
     });
