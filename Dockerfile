@@ -17,4 +17,6 @@ FROM nginxinc/nginx-unprivileged:alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /app/dist /usr/share/nginx/html
+# A broken config fails the build, not the deploy.
+RUN nginx -t
 EXPOSE 8080

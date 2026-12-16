@@ -21,6 +21,10 @@ vi.mock('three', async (importOriginal) => ({
     }
     render() {}
     dispose() {}
+    context = { deleteTexture: () => {} };
+    getContext() {
+      return this.context;
+    }
   },
 }));
 vi.mock('./environment', () => ({
@@ -153,9 +157,14 @@ it('reports a lost WebGL context, keeps it restorable and stops listening on req
     container as unknown as HTMLElement,
     'munitions',
   );
-  const canvas = (
-    engine as unknown as { renderer: { domElement: EventTarget } }
-  ).renderer.domElement;
+  const { renderer } = engine as unknown as {
+    renderer: {
+      domElement: EventTarget;
+      context: { deleteTexture: () => void };
+    };
+  };
+  const canvas = renderer.domElement;
+  const deleteTexture = renderer.context.deleteTexture;
   const lost = vi.fn();
   const restored = vi.fn();
   try {
@@ -174,4 +183,6 @@ it('reports a lost WebGL context, keeps it restorable and stops listening on req
   } finally {
     engine.dispose();
   }
+  // What died with the lost context isn't freed again on the restored one.
+  expect(renderer.context.deleteTexture).not.toBe(deleteTexture);
 });

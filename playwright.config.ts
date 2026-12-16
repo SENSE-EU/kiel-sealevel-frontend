@@ -5,7 +5,8 @@ const PORT = 4173;
 /**
  * Browser smoke tests against a production build with the built-in mock content, so they need no CMS.
  * The munitions scene loads the real 3D package from public/local. WebGL runs in software in headless
- * Chromium, which is slow, hence the generous timeouts.
+ * Chromium, which is slow (a first scene load takes about a minute on a GitHub runner), hence the generous
+ * timeouts and a modest desktop viewport: software rendering cost grows with the pixels.
  */
 export default defineConfig({
   testDir: 'e2e',
@@ -28,7 +29,7 @@ export default defineConfig({
       name: 'desktop',
       use: {
         ...devices['Desktop Chrome'],
-        viewport: { width: 1440, height: 900 },
+        viewport: { width: 1280, height: 720 },
       },
     },
     { name: 'phone', use: { ...devices['Pixel 7'] } },

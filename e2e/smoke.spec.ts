@@ -22,7 +22,7 @@ async function expectNoSidewaysScroll(page: Page) {
 async function waitForScene(page: Page) {
   const scene = page.getByRole('group', { name: /3D/ });
   await expect(scene.locator('canvas')).toBeVisible();
-  await expect(page.getByRole('status')).toBeHidden({ timeout: 60_000 });
+  await expect(page.getByRole('status')).toBeHidden({ timeout: 120_000 });
 }
 
 const LOCALES = [
@@ -56,6 +56,8 @@ for (const { locale, heading, pin, title } of LOCALES) {
     });
 
     test('a scene loads and a point of interest opens', async ({ page }) => {
+      // Software WebGL: the load alone can take a minute on a CI runner.
+      test.slow();
       const errors = collectErrors(page);
       await page.goto(`/${locale}`);
       await page.locator(`a[href="/${locale}/scenes/munitions"]`).click();
@@ -79,7 +81,10 @@ for (const { locale, heading, pin, title } of LOCALES) {
 
 test('the scene comes back after the GPU drops the WebGL context', async ({
   page,
-}) => {
+}, testInfo) => {
+  // Two full loads in software WebGL; once is enough to prove the recovery, on the cheaper screen.
+  test.skip(testInfo.project.name !== 'phone', 'Runs on the phone project');
+  test.slow();
   await page.goto('/en/scenes/munitions');
   await waitForScene(page);
   const pin = page.getByRole('button', { name: "Open: What's down here" });

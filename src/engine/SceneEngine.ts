@@ -88,6 +88,8 @@ export class SceneEngine {
   /** The page language, for text the scene draws itself (effect labels). */
   private locale = 'en';
   private disposed = false;
+  /** Set once the GPU has taken the context: what was on it is gone, so there is nothing to free. */
+  private contextLost = false;
   private readonly framePacer = new FramePacer();
   private lastFrame: number | null = null;
   private lastRender: number | null = null;
@@ -360,6 +362,7 @@ export class SceneEngine {
     const handleLost = (event: Event) => {
       // Without this the browser never offers the context back.
       event.preventDefault();
+      this.contextLost = true;
       lost();
     };
     canvas.addEventListener('webglcontextlost', handleLost);
@@ -372,6 +375,7 @@ export class SceneEngine {
 
   dispose() {
     this.disposed = true;
+    if (this.contextLost) this.skipGpuFrees();
     this.renderer.setAnimationLoop(null);
     this.resizeObserver.disconnect();
     this.rig.dispose();
@@ -380,6 +384,34 @@ export class SceneEngine {
     disposeObject(this.scene);
     this.renderer.dispose();
     this.renderer.domElement.remove();
+  }
+
+  /**
+   * After a context loss the buffers, textures and programs died with the old context, and the restored one
+   * rejects deleting them (one console warning per object, hundreds per scene). Make those calls do nothing
+   * on this engine's own context, which is thrown away with its canvas, so the rest of `dispose` (listeners,
+   * labels, timers) still runs as usual.
+   */
+  private skipGpuFrees() {
+    const context = this.renderer.getContext() as unknown as Record<
+      string,
+      unknown
+    >;
+    for (const name of [
+      'deleteBuffer',
+      'deleteFramebuffer',
+      'deleteProgram',
+      'deleteQuery',
+      'deleteRenderbuffer',
+      'deleteSampler',
+      'deleteShader',
+      'deleteSync',
+      'deleteTexture',
+      'deleteTransformFeedback',
+      'deleteVertexArray',
+    ]) {
+      if (typeof context[name] === 'function') context[name] = () => {};
+    }
   }
 
   private anchor(name: string) {

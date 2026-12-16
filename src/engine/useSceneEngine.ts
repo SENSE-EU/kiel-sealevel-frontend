@@ -29,8 +29,12 @@ export type EngineState =
 
 /** How long to wait for the browser to give a lost context back before asking for a new one. */
 const RESTORE_WAIT_MS = 5000;
-/** Losing the context this often on one page means the device can't hold the scene: show the list. */
+/**
+ * Losing the context this often in a short while means the device can't hold the scene: show the list. Losses
+ * further apart (a phone that sleeps now and then over a long visit) don't add up.
+ */
 const MAX_CONTEXT_LOSSES = 3;
+const LOSS_WINDOW_MS = 10 * 60_000;
 
 /**
  * Creates the engine and (re)loads the model when its URL changes, not when texts change. When the GPU
@@ -46,12 +50,12 @@ export function useSceneEngine(
   const [progress, setProgress] = useState(0);
   // Bumped to build the engine again after a context loss.
   const [generation, setGeneration] = useState(0);
-  const losses = useRef(0);
+  const losses = useRef<number[]>([]);
   const key = `${modelUrl ?? 'fallback'}#${generation}`;
 
   // Each scene gets its own allowance of losses.
   useEffect(() => {
-    losses.current = 0;
+    losses.current = [];
   }, [slug, modelUrl]);
 
   useEffect(() => {
@@ -67,9 +71,13 @@ export function useSceneEngine(
 
     function contextLost() {
       if (!active) return;
-      losses.current++;
-      console.warn('[scene] WebGL context lost', losses.current);
-      if (losses.current >= MAX_CONTEXT_LOSSES) {
+      const now = performance.now();
+      losses.current = [
+        ...losses.current.filter((time) => now - time < LOSS_WINDOW_MS),
+        now,
+      ];
+      console.warn('[scene] WebGL context lost', losses.current.length);
+      if (losses.current.length >= MAX_CONTEXT_LOSSES) {
         setLoaded({ key, unsupported: true });
         return;
       }
