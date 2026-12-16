@@ -39,6 +39,48 @@ function useCardKeys(onClose: () => void) {
   }, [onClose]);
 }
 
+/** Moving on from a card: the station before, the one after, or (on the last one) finishing the topic. */
+export interface StationSteps {
+  onPrevious: (() => void) | null;
+  onNext: (() => void) | null;
+  onFinish: () => void;
+}
+
+/**
+ * Previous and Next at the foot of every card, pinned there while the text scrolls. On the last station
+ * Next becomes "Finish topic". The camera follows to the station picked.
+ */
+function CardSteps({
+  steps,
+  disabled = false,
+}: {
+  steps: StationSteps;
+  disabled?: boolean;
+}) {
+  const { t } = useTranslation();
+  const next = steps.onNext ?? steps.onFinish;
+  return (
+    <div className="sticky bottom-0 z-10 flex items-center justify-between gap-3 border-t border-line bg-abyss/75 px-3.5 py-2 backdrop-blur-md md:px-4 md:py-3">
+      <button
+        type="button"
+        disabled={disabled || !steps.onPrevious}
+        onClick={() => steps.onPrevious?.()}
+        className="min-h-10 rounded-full border border-line px-4 text-sm text-foam transition-colors enabled:hover:border-signal/60 enabled:hover:text-signal disabled:text-dim/70"
+      >
+        {t('scene.previous')}
+      </button>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={next}
+        className="min-h-10 rounded-full bg-signal px-4 text-sm font-semibold text-abyss transition-colors enabled:hover:bg-foam"
+      >
+        {steps.onNext ? t('scene.nextStation') : t('scene.finishTopic')}
+      </button>
+    </div>
+  );
+}
+
 /** What a card shows: its gallery if it has one, the number, title, text and the video button. */
 function CardContent({
   hotspot,
@@ -48,6 +90,7 @@ function CardContent({
   headingRef,
   playable = true,
   expandButton,
+  steps,
   onClose,
 }: {
   hotspot: Hotspot;
@@ -58,6 +101,7 @@ function CardContent({
   /** False when the card is out of view: a playing video stops. */
   playable?: boolean;
   expandButton?: ReactNode;
+  steps: StationSteps;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -185,22 +229,29 @@ function CardContent({
           </button>
         )}
       </div>
+      {/* Out of reach on the cards at the side of the phone row: they aren't the open station. */}
+      <CardSteps steps={steps} disabled={!playable} />
     </>
   );
 }
 
-/** Bottom sheet on phones, floating card at the top right on larger screens. */
+/**
+ * Bottom sheet on phones, a card down the right side on larger screens: under the slim header, it can run
+ * almost to the bottom, so text and pictures get the room.
+ */
 export function HotspotPanel({
   hotspot,
   number,
   total,
   tint,
+  steps,
   onClose,
 }: {
   hotspot: Hotspot;
   number: number;
   total: number;
   tint: string;
+  steps: StationSteps;
   onClose: () => void;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -210,7 +261,7 @@ export function HotspotPanel({
   return (
     <aside
       aria-labelledby={`hotspot-title-${hotspot.id}`}
-      className={`absolute inset-x-0 bottom-0 max-h-[70dvh] overflow-y-auto overscroll-y-contain rounded-t-card md:inset-x-auto md:top-26 md:right-5 md:bottom-auto md:max-h-[calc(100dvh-14rem)] md:w-96 md:rounded-card ${cardLook}`}
+      className={`absolute inset-x-0 bottom-0 max-h-[70dvh] overflow-y-auto overscroll-y-contain rounded-t-card md:inset-x-auto md:top-17 md:right-5 md:bottom-auto md:max-h-[calc(100dvh-5.5rem)] md:w-96 md:rounded-card ${cardLook}`}
     >
       <CardContent
         hotspot={hotspot}
@@ -218,6 +269,7 @@ export function HotspotPanel({
         total={total}
         tint={tint}
         headingRef={headingRef}
+        steps={steps}
         onClose={onClose}
       />
     </aside>
@@ -234,12 +286,14 @@ export function HotspotCarousel({
   activeId,
   tint,
   onOpen,
+  onFinish,
   onClose,
 }: {
   hotspots: Hotspot[];
   activeId: string;
   tint: string;
   onOpen: (id: string) => void;
+  onFinish: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -476,6 +530,15 @@ export function HotspotCarousel({
                 }}
                 playable={isActive}
                 expandButton={tall[index] ? expandButton : undefined}
+                steps={{
+                  onPrevious:
+                    index > 0 ? () => onOpen(hotspots[index - 1]!.id) : null,
+                  onNext:
+                    index < hotspots.length - 1
+                      ? () => onOpen(hotspots[index + 1]!.id)
+                      : null,
+                  onFinish,
+                }}
                 onClose={onClose}
               />
             </div>

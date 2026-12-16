@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { LoadingIndicator } from '@/components/LoadingIndicator';
 import { filterByAnchors } from '@/content/anchors';
 import type { Scene } from '@/content/types';
@@ -8,10 +9,16 @@ import { themeForSlug } from '@/engine/themes';
 import { useSceneEngine } from '@/engine/useSceneEngine';
 import type { Locale } from '@/i18n/locales';
 import { useVisitedHotspots } from '@/state/visited';
-import { HotspotCarousel, HotspotPanel } from './HotspotPanel';
-import { type LayoutProps, useWide } from './layout/shared';
+import { FirstVisitHint } from './FirstVisitHint';
+import {
+  HotspotCarousel,
+  HotspotPanel,
+  type StationSteps,
+} from './HotspotPanel';
+import { type LayoutProps, textVersionPath, useWide } from './layout/shared';
 import { SceneLayout } from './layout/SceneLayout';
 import { PinLayer } from './PinLayer';
+import { TopicFinished } from './TopicFinished';
 
 export function SceneExperience({
   scene,
@@ -116,15 +123,46 @@ export function SceneExperience({
     },
     [viewpointFor],
   );
-  const closeHotspot = useCallback(() => setActiveHotspotId(null), []);
+  // The end of the topic: after "Finish topic", or by itself when the card of the last station not yet seen
+  // closes. Not for a visitor who had seen them all before and came back to look again.
+  const [finished, setFinished] = useState(false);
+  const allSeen =
+    hotspots.length > 0 && hotspots.every((h) => visited.includes(h.id));
+  const [allSeenOnArrival] = useState(allSeen);
+  const [offeredEnd, setOfferedEnd] = useState(false);
+  const closeHotspot = () => {
+    setActiveHotspotId(null);
+    if (allSeen && !allSeenOnArrival && !offeredEnd) {
+      setOfferedEnd(true);
+      setFinished(true);
+    }
+  };
+  const finishTopic = () => {
+    setOfferedEnd(true);
+    setActiveHotspotId(null);
+    setFinished(true);
+  };
+  // Previous / Next on a card: that station opens and the layout is on it, so closing the card lands there.
+  const goToStation = useCallback(
+    (id: string) => {
+      openHotspot(id);
+      setFocusedHotspotId(id);
+    },
+    [openHotspot],
+  );
+  const steps = (index: number): StationSteps => ({
+    onPrevious: index > 0 ? () => goToStation(hotspots[index - 1]!.id) : null,
+    onNext:
+      index < hotspots.length - 1
+        ? () => goToStation(hotspots[index + 1]!.id)
+        : null,
+    onFinish: finishTopic,
+  });
 
   // On phones the open point is one card in a row of them that slides to the next one.
   const wide = useWide();
   // Sliding to a card also makes it the point the layout is on, so closing the card lands there.
-  const slideTo = (id: string) => {
-    openHotspot(id);
-    setFocusedHotspotId(id);
-  };
+  const slideTo = goToStation;
   const tint = themeForSlug(scene.slug).tint;
   const layoutProps: LayoutProps = {
     scene,
@@ -138,11 +176,19 @@ export function SceneExperience({
     onInsets: setInsets,
   };
 
+  const textHref = textVersionPath(locale, scene.slug);
   return (
-    <div
+    <main
       className="relative h-dvh overflow-hidden"
       style={{ background: themeForSlug(scene.slug).backdrop }}
     >
+      {/* First in the tab order: the same content without the 3D view. */}
+      <Link
+        to={textHref}
+        className="sr-only z-50 rounded-full bg-signal px-4 py-2 text-sm font-semibold text-abyss focus:not-sr-only focus:absolute focus:top-3 focus:left-3"
+      >
+        {t('scene.skipToText')}
+      </Link>
       <div
         ref={containerRef}
         tabIndex={0}
@@ -163,6 +209,18 @@ export function SceneExperience({
 
       <SceneLayout {...layoutProps} />
 
+      {engine && (
+        <FirstVisitHint
+          sceneRef={containerRef}
+          dismissed={
+            activeHotspotId !== null ||
+            focusedHotspotId !== null ||
+            visited.length > 0
+          }
+          bottom={insets.bottom}
+        />
+      )}
+
       {state.status === 'loading' && (
         <div className="absolute inset-0 flex items-center justify-center bg-abyss">
           <LoadingIndicator
@@ -175,7 +233,13 @@ export function SceneExperience({
           role="status"
           className="absolute inset-x-4 top-32 mx-auto max-w-md rounded-card panel p-4 text-center text-sm leading-relaxed text-mist"
         >
-          {t('status.noWebgl')}
+          {t('status.noWebgl')}{' '}
+          <Link
+            to={textHref}
+            className="text-foam underline decoration-signal/50 underline-offset-[3px] hover:text-signal"
+          >
+            {t('scene.textVersion')}
+          </Link>
         </p>
       )}
 
@@ -186,6 +250,7 @@ export function SceneExperience({
             activeId={activeHotspot.id}
             tint={tint}
             onOpen={slideTo}
+            onFinish={finishTopic}
             onClose={closeHotspot}
           />
         ) : (
@@ -195,9 +260,20 @@ export function SceneExperience({
             number={activeHotspotIndex + 1}
             total={hotspots.length}
             tint={tint}
+            steps={steps(activeHotspotIndex)}
             onClose={closeHotspot}
           />
         ))}
-    </div>
+
+      {finished && (
+        <TopicFinished
+          scene={scene}
+          locale={locale}
+          seen={hotspots.filter((h) => visited.includes(h.id)).length}
+          total={hotspots.length}
+          onClose={() => setFinished(false)}
+        />
+      )}
+    </main>
   );
 }
