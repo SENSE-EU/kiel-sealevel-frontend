@@ -184,6 +184,71 @@ describe('PageRoute', () => {
     expect(html).not.toContain('</p><p>Paragraph 1');
   });
 
+  it('keeps CMS card order and makes only full-width cards span the content grid', () => {
+    contentHooks.usePage.mockReturnValue({
+      status: 'ready',
+      data: {
+        ...page,
+        content: [
+          {
+            type: 'content-card',
+            heading: 'First card',
+            body: [],
+            link: null,
+          },
+          {
+            type: 'content-card',
+            heading: 'Full-width card',
+            body: [],
+            link: null,
+            fullWidth: true,
+          },
+          {
+            type: 'content-card',
+            heading: 'Last card',
+            body: [],
+            link: null,
+          },
+        ],
+      },
+    });
+
+    const html = renderPage();
+
+    expect(html.indexOf('First card')).toBeLessThan(
+      html.indexOf('Full-width card'),
+    );
+    expect(html.indexOf('Full-width card')).toBeLessThan(
+      html.indexOf('Last card'),
+    );
+    expect(html).toContain('page-route-card--full-width');
+    expect(html.match(/page-route-card--full-width/g)).toHaveLength(1);
+  });
+
+  it('keeps cards without or with a false full-width CMS flag in the regular grid flow', () => {
+    const htmlWithoutFlag = renderPage();
+
+    contentHooks.usePage.mockReturnValue({
+      status: 'ready',
+      data: {
+        ...page,
+        content: [
+          {
+            type: 'content-card',
+            heading: 'Regular card',
+            body: [],
+            link: null,
+            fullWidth: false,
+          },
+        ],
+      },
+    });
+    const htmlWithFalseFlag = renderPage();
+
+    expect(htmlWithoutFlag).not.toContain('page-route-card--full-width');
+    expect(htmlWithFalseFlag).not.toContain('page-route-card--full-width');
+  });
+
   it('does not create an empty partner disclosure when its description is blank', () => {
     contentHooks.usePage.mockReturnValue({
       status: 'ready',
