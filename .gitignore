@@ -9,6 +9,8 @@ dist
 !.env.mock
 .DS_Store
 coverage
+test-results
+playwright-report
 
 # 3D source and bought assets must never enter this public repo. GLBs live in Strapi media.
 *.glb
