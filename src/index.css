@@ -108,6 +108,10 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+.page-route-card--full-width {
+  grid-column: 1 / -1;
+}
+
 /*
  * CMS pages use the 1280 × 720 composition as their desktop baseline. Scaling
  * the shell keeps its card, control, and type proportions consistent on larger
@@ -220,6 +224,10 @@ body {
 }
 
 @media (min-width: 1441px), (min-width: 1280px) and (aspect-ratio > 3 / 2) {
+  .page-route-content-grid {
+    align-items: stretch;
+  }
+
   .page-route-disclosure .page-route-disclosure-full {
     display: block;
   }

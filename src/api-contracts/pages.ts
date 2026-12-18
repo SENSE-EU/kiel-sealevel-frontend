@@ -33,6 +33,7 @@ export const ContentCardSchema = z.object({
   type: z.literal("content-card"),
   heading: z.string().max(100),
   body: RichTextSchema,
+  fullWidth: z.boolean().optional(),
   link: PublicLinkSchema.nullable(),
 });
 

@@ -380,8 +380,12 @@ function ContentCard({
   section: Extract<PageSection, { type: 'content-card' }>;
 }) {
   const locale = useLocale();
+  const widthClass = section.fullWidth ? ' page-route-card--full-width' : '';
+
   return (
-    <section className="page-route-card flex w-full max-w-full min-w-0 flex-col rounded-card panel p-3 md:p-4">
+    <section
+      className={`page-route-card${widthClass} flex w-full max-w-full min-w-0 flex-col rounded-card panel p-3 md:p-4`}
+    >
       <h2 className="page-route-card-title display text-base leading-tight font-light [overflow-wrap:anywhere] text-foam md:text-lg">
         {section.heading}
       </h2>
