@@ -37,7 +37,7 @@
     "closePanel": "Schließen",
     "expandPanel": "Vergrößern",
     "collapsePanel": "Verkleinern",
-    "hotspotNumber": "Station {{number}} / {{total}}",
+    "hotspotNumber": "Station {{number}} von {{total}}",
     "mediaImage": "Bild",
     "mediaVideo": "Video",
     "media": "Bilder und Videos",
@@ -52,6 +52,30 @@
     "previousPoint": "Vorherige Station",
     "nextPoint": "Nächste Station",
     "arrowsHint": "Wische oder nutze die Pfeile, um sie zu entdecken",
-    "pickHint": "Nutze die Pfeile oder tippe auf eine Nummer"
+    "pickHint": "Nutze die Pfeile oder tippe auf eine Nummer",
+    "stationProgress": "Station {{number}} von {{total}}",
+    "stationList": "Stationsliste",
+    "previous": "Zurück",
+    "nextStation": "Nächste Station",
+    "finishTopic": "Thema abschließen",
+    "hintTouch": "Tippe auf eine Nummer, ziehe zum Umsehen",
+    "hintMouse": "Klicke auf eine Nummer, ziehe zum Umsehen",
+    "textVersion": "Textversion",
+    "textVersionHint": "Alle Stationen als Text, ohne 3D",
+    "skipToText": "Zur Textversion dieser Szene springen"
+  },
+  "finished": {
+    "allSeen": "Du hast alle {{count}} Stationen gesehen",
+    "end": "Ende dieses Themas",
+    "seen": "{{visited}} von {{total}} Stationen gesehen",
+    "nextTopic": "Nächstes Thema",
+    "nextTopicLabel": "Nächstes Thema: {{title}}",
+    "comingSoon": "Weitere Themen folgen bald.",
+    "allTopics": "Alle Themen",
+    "revisit": "Station erneut ansehen"
+  },
+  "textPage": {
+    "back": "Zurück zur 3D-Szene",
+    "credits": "Bildnachweise"
   }
 }

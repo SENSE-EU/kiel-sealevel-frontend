@@ -147,4 +147,44 @@ describe('S1 survey shot', () => {
       expect(shot.update(1 / 60)).toBeUndefined();
     },
   );
+
+  // Workshop feedback: picking station 3 ended on the mine (station 4's subject) with station 3's own pin
+  // out of frame, worst on phones.
+  it.each([16 / 9, 4 / 3, 390 / 844])(
+    "ends with both the mine and station 3's pin in view at aspect %s",
+    (aspect) => {
+      const { camera, curve, mine } = setup(aspect, false);
+      const station = new Vector3(-1.8, 1.28, -22.6);
+      const centre = new Vector3(0, 0, -20);
+      const shot = createSurveyShot(
+        camera,
+        curve,
+        curve.getLength(),
+        1,
+        mine,
+        centre,
+        station,
+      );
+      const previous = camera.quaternion.clone();
+      let peakSpeed = 0;
+      shot.start();
+      let frames = 0;
+      while (frames < 1200 && shot.update(1 / 60) !== undefined) {
+        peakSpeed = Math.max(
+          peakSpeed,
+          previous.angleTo(camera.quaternion) * 60,
+        );
+        previous.copy(camera.quaternion);
+        frames++;
+      }
+      expect(frames).toBeLessThan(1200);
+      camera.updateMatrixWorld();
+      for (const point of [mine, station]) {
+        const { x, y, z } = point.clone().project(camera);
+        expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThan(0.85);
+        expect(z).toBeLessThan(1);
+      }
+      expect(MathUtils.radToDeg(peakSpeed)).toBeLessThanOrEqual(75.01);
+    },
+  );
 });

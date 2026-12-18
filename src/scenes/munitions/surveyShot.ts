@@ -13,7 +13,11 @@ const FLYOVER = 3.2;
 const SETTLE = 2.6;
 const REFERENCE_MAX_VERTICAL_FOV = 64;
 
-/** The survey shot follows the AUV past the mine, then gives the camera back at the mine. */
+/**
+ * The survey shot follows the AUV past the mine, then gives the camera back at the mine. `station` is the
+ * hotspot's own anchor: the final pose keeps it in frame next to the mine, so the visitor who picked that
+ * station still sees its pin (the mine itself belongs to the next station).
+ */
 export function createSurveyShot(
   camera: PerspectiveCamera,
   curve: CatmullRomCurve3,
@@ -21,7 +25,12 @@ export function createSurveyShot(
   speed: number,
   mine: Vector3,
   chapterCentre: Vector3,
+  station?: Vector3,
 ) {
+  // Radius around the hold's centre that keeps the mine and the station's pin (with its ring) in view.
+  const holdRadius = station
+    ? Math.max(1.4, mine.distanceTo(station) / 2 + 0.55)
+    : 1.4;
   const point = new Vector3();
   const heading = new Vector3();
   const side = new Vector3();
@@ -129,8 +138,9 @@ export function createSurveyShot(
       let radius: number;
       if (holding) {
         hold += delta;
-        centre.copy(mine).add(profile.set(0, 0.2, 0));
-        radius = 1.4;
+        if (station) centre.lerpVectors(mine, station, 0.5);
+        else centre.copy(mine).add(profile.set(0, 0.2, 0));
+        radius = holdRadius;
       } else {
         centre.lerpVectors(
           point,
@@ -148,8 +158,9 @@ export function createSurveyShot(
       goal.copy(centre).addScaledVector(direction, fit(radius));
       const blend = still ? 1 : 1 - Math.exp(-delta * (holding ? 1.6 : 2.2));
       camera.position.lerp(goal, blend);
+      // While holding it looks at the hold's centre, so the station's pin settles in frame with the mine.
       trackingOrientation.setFromRotationMatrix(
-        flight > 0
+        flight > 0 && !(holding && station)
           ? view.lookAt(camera.position, mine, camera.up)
           : view.lookAt(goal, centre, camera.up),
       );
