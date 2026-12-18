@@ -53,7 +53,6 @@ function PartnerCard({
 }) {
   const image = partner.logo;
   const hasDescription = Boolean(partner.description.trim());
-  const description = richTextPreview(partner.description, 200).text;
   const name =
     !hasDescription && partner.url ? (
       <a
@@ -110,8 +109,8 @@ function PartnerCard({
         {heading}
       </summary>
       <div className="mt-3 space-y-3 border-t border-line pt-3 text-sm leading-relaxed text-mist">
-        {description && (
-          <p className="[overflow-wrap:anywhere]">{description}</p>
+        {partner.description && (
+          <p className="[overflow-wrap:anywhere]">{partner.description}</p>
         )}
         {partner.url && (
           <a
@@ -346,24 +345,28 @@ function CardBody({ value }: { value: RichTextValue }) {
 
   return (
     <>
-      <div id={contentId}>
-        {expanded ? (
-          <RichText
-            value={value}
-            className={`page-route-rich-text ${richTextClass}`}
-          />
-        ) : (
-          <p className="page-route-preview line-clamp-2 text-[0.8125rem] leading-[1.125rem] [overflow-wrap:anywhere] whitespace-pre-line text-foam/85 md:line-clamp-3">
-            {preview.text}
-          </p>
-        )}
+      <div
+        id={contentId}
+        className={
+          expanded
+            ? 'page-route-disclosure is-expanded'
+            : 'page-route-disclosure'
+        }
+      >
+        <RichText
+          value={value}
+          className={`page-route-disclosure-full page-route-rich-text ${richTextClass}`}
+        />
+        <p className="page-route-preview line-clamp-2 text-[0.8125rem] leading-[1.125rem] [overflow-wrap:anywhere] whitespace-pre-line text-foam/85 md:line-clamp-3">
+          {preview.text}
+        </p>
       </div>
       <button
         type="button"
         aria-expanded={expanded}
         aria-controls={contentId}
         onClick={() => setExpanded((current) => !current)}
-        className="mt-2 w-fit text-xs text-signal underline decoration-signal/50 underline-offset-[3px] transition-colors hover:text-foam hover:decoration-signal"
+        className="page-route-disclosure-toggle mt-2 w-fit text-xs text-signal underline decoration-signal/50 underline-offset-[3px] transition-colors hover:text-foam hover:decoration-signal"
       >
         {expanded ? t('page.readLess') : t('page.readMore')}
       </button>

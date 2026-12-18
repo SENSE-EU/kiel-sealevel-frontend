@@ -206,6 +206,30 @@ body {
   }
 }
 
+/* Disclosure cards stay compact on mobile and tablet, but show complete CMS rich text on desktop. */
+.page-route-disclosure-full {
+  display: none;
+}
+
+.page-route-disclosure.is-expanded .page-route-disclosure-full {
+  display: block;
+}
+
+.page-route-disclosure.is-expanded .page-route-preview {
+  display: none;
+}
+
+@media (min-width: 1441px), (min-width: 1280px) and (aspect-ratio > 3 / 2) {
+  .page-route-disclosure .page-route-disclosure-full {
+    display: block;
+  }
+
+  .page-route-disclosure .page-route-preview,
+  .page-route-disclosure-toggle {
+    display: none;
+  }
+}
+
 ::selection {
   background: var(--color-signal);
   color: var(--color-abyss);

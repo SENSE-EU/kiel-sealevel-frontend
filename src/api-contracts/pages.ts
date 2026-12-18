@@ -3,6 +3,13 @@ import { MediaSchema } from "./media";
 import { RichTextSchema } from "./rich-text";
 import { PublicLinkSchema } from "./site";
 
+// These are CMS write limits. Response schemas intentionally remain permissive
+// so content written before the editorial limits was introduced stays readable.
+export const PAGE_SECTION_HEADING_MAX_LENGTH = 40;
+export const PARTNER_NAME_MAX_LENGTH = 40;
+export const PARTNER_DESCRIPTION_MAX_LENGTH = 350;
+export const CONTENT_CARD_BODY_MAX_LENGTH = 1000;
+
 const PageSlugSchema = z
   .string()
   .max(60)
