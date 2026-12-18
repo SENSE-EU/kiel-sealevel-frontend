@@ -220,6 +220,9 @@ function createSurvey(
   if (subject?.isMesh && !subject.geometry.boundingSphere)
     subject.geometry.computeBoundingSphere();
   const sphere = subject?.isMesh ? subject.geometry.boundingSphere : null;
+  const station = root
+    .getObjectByName(config.hotspot)
+    ?.getWorldPosition(new Vector3());
   const shot =
     sphere && subject
       ? createSurveyShot(
@@ -229,6 +232,7 @@ function createSurvey(
           config.speed,
           subject.localToWorld(sphere.center.clone()),
           centre,
+          station,
         )
       : null;
 

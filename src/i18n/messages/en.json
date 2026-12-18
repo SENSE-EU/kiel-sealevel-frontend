@@ -29,15 +29,15 @@
   "scene": {
     "canvasLabel": "3D underwater scene. Drag to move around, scroll or pinch to zoom. The arrow keys and + / − work too.",
     "back": "All scenes",
-    "hotspots": "Points of interest",
+    "hotspots": "Stations",
     "openHotspot": "Open: {{title}}",
     "visited": "visited",
     "counter": "{{visited}} of {{total}}",
-    "counterLabel": "{{visited}} of {{total}} points of interest visited",
+    "counterLabel": "{{visited}} of {{total}} stations visited",
     "closePanel": "Close",
     "expandPanel": "Expand",
     "collapsePanel": "Shrink",
-    "hotspotNumber": "Point {{number}} / {{total}}",
+    "hotspotNumber": "Station {{number}} of {{total}}",
     "mediaImage": "Image",
     "mediaVideo": "Video",
     "media": "Pictures and videos",
@@ -47,11 +47,35 @@
     "playVideo": "Play video",
     "pauseVideo": "Pause video",
     "overview": "Overview",
-    "pointsCount": "{{count}} points of interest",
+    "pointsCount": "{{count}} stations",
     "read": "Read",
-    "previousPoint": "Previous point of interest",
-    "nextPoint": "Next point of interest",
+    "previousPoint": "Previous station",
+    "nextPoint": "Next station",
     "arrowsHint": "Swipe or use the arrows to explore them",
-    "pickHint": "Use the arrows or tap a number"
+    "pickHint": "Use the arrows or tap a number",
+    "stationProgress": "Station {{number}} of {{total}}",
+    "stationList": "Station list",
+    "previous": "Previous",
+    "nextStation": "Next station",
+    "finishTopic": "Finish topic",
+    "hintTouch": "Tap a number, drag to look around",
+    "hintMouse": "Click a number, drag to look around",
+    "textVersion": "Text version",
+    "textVersionHint": "All stations as text, without 3D",
+    "skipToText": "Skip to the text version of this scene"
+  },
+  "finished": {
+    "allSeen": "You've seen all {{count}} stations",
+    "end": "End of this topic",
+    "seen": "{{visited}} of {{total}} stations seen",
+    "nextTopic": "Next topic",
+    "nextTopicLabel": "Next topic: {{title}}",
+    "comingSoon": "More topics are coming soon.",
+    "allTopics": "All topics",
+    "revisit": "Revisit a station"
+  },
+  "textPage": {
+    "back": "Back to the 3D scene",
+    "credits": "Credits"
   }
 }
