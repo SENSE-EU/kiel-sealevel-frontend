@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { createInstance } from 'i18next';
 import { I18nextProvider, initReactI18next } from 'react-i18next';
 import { describe, expect, it } from 'vitest';
-import type { Scene } from '@/content/types';
+import type { Hotspot, Scene } from '@/content/types';
 import de from '@/i18n/messages/de.json';
 import en from '@/i18n/messages/en.json';
 import { type LayoutProps, SceneHeader } from './shared';
@@ -23,7 +23,24 @@ const baseScene: Scene = {
   hotspots: [],
 };
 
-function renderHeader(badge: Scene['badge'], locale: 'de' | 'en' = 'en') {
+function hotspot(id: string, title: string, order: number): Hotspot {
+  return {
+    id,
+    title,
+    body: '',
+    images: [],
+    image: null,
+    video: null,
+    anchor: `hs_${id}`,
+    order,
+  };
+}
+
+function renderHeader(
+  badge: Scene['badge'],
+  locale: 'de' | 'en' = 'en',
+  overrides: Partial<LayoutProps> = {},
+) {
   const i18n = createInstance();
   void i18n.use(initReactI18next).init({
     resources: { de: { translation: de }, en: { translation: en } },
@@ -42,6 +59,7 @@ function renderHeader(badge: Scene['badge'], locale: 'de' | 'en' = 'en') {
     focusedHotspotId: null,
     onFocusHotspot: () => {},
     onInsets: () => {},
+    ...overrides,
   };
 
   return renderToStaticMarkup(
@@ -73,6 +91,43 @@ describe('SceneHeader', () => {
 
   it('does not render a blank badge panel', () => {
     expect(renderHeader('   ')).toBe(renderHeader(undefined));
+  });
+
+  it('exposes the scene teaser only to screen readers', () => {
+    const header = renderHeader(undefined);
+
+    expect(header).toContain('<p class="sr-only">Scene teaser</p>');
+  });
+
+  it('uses the focused station for progress and links to the text version', () => {
+    const hotspots: Hotspot[] = [
+      hotspot('first', 'First station', 1),
+      hotspot('second', 'Second station', 2),
+    ];
+
+    const header = renderHeader(undefined, 'en', {
+      hotspots,
+      focusedHotspotId: 'second',
+    });
+
+    expect(header).toContain('Station 2 of 2');
+    expect(header).toContain('<button type="button" aria-current="true"');
+    expect(header).toContain('href="/en/scenes/scene/text"');
+  });
+
+  it('prefers the active station over the focused station for progress', () => {
+    const hotspots: Hotspot[] = [
+      hotspot('first', 'First station', 1),
+      hotspot('second', 'Second station', 2),
+    ];
+
+    const header = renderHeader(undefined, 'en', {
+      hotspots,
+      activeHotspotId: 'first',
+      focusedHotspotId: 'second',
+    });
+
+    expect(header).toContain('Station 1 of 2');
   });
 
   it('renders rich-text badge formatting and omits empty blocks', () => {

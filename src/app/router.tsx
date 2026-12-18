@@ -6,6 +6,7 @@ import { NotFoundRoute } from '@/routes/NotFoundRoute';
 import { PageRoute } from '@/routes/PageRoute';
 import { RouteError } from '@/routes/RouteError';
 import { SceneRoute } from '@/routes/SceneRoute';
+import { SceneTextRoute } from '@/routes/SceneTextRoute';
 
 export const router = createBrowserRouter([
   {
@@ -18,6 +19,7 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <LandingRoute /> },
           { path: 'scenes/:slug', element: <SceneRoute /> },
+          { path: 'scenes/:slug/text', element: <SceneTextRoute /> },
           { path: ':slug', element: <PageRoute /> },
           { path: '*', element: <NotFoundRoute /> },
         ],

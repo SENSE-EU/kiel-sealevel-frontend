@@ -134,21 +134,26 @@ export const glass = 'panel';
 export const roundButton =
   'panel flex size-11 shrink-0 items-center justify-center rounded-full text-foam transition-colors duration-200 enabled:hover:border-signal/60 enabled:hover:text-signal disabled:text-dim/70';
 
-/** Back link, title, language and the list of all hotspots. */
+/** Where the plain-text version of a scene lives. */
+export const textVersionPath = (locale: Locale, slug: string) =>
+  `/${locale}/scenes/${slug}/text`;
+
+/** Back link, title, scene controls, and the optional CMS badge. */
 export function SceneHeader({
   scene,
   locale,
   hotspots,
   visited,
   activeHotspotId,
+  focusedHotspotId,
   onOpenHotspot,
 }: LayoutProps) {
   const { t } = useTranslation();
   const badge = scene.badge;
   return (
-    <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 bg-linear-to-b from-abyss/55 to-transparent px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-10 md:px-5 md:pt-5">
-      <div className="min-w-0">
-        <div className="flex min-w-0 items-center gap-3.5">
+    <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col bg-linear-to-b from-abyss/55 to-transparent px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-5 md:px-5 md:pt-3">
+      <div className="flex min-w-0 items-center justify-between gap-2 md:gap-3">
+        <div className="flex min-w-0 items-center gap-2.5 md:gap-3">
           <Link
             to={`/${locale}`}
             aria-label={t('scene.back')}
@@ -157,33 +162,32 @@ export function SceneHeader({
             <ChevronLeft />
           </Link>
           <div className="min-w-0">
-            <h1 className="truncate display text-xl leading-7 font-normal md:text-[1.625rem] md:leading-8">
+            <h1 className="truncate display text-lg leading-6 font-normal md:text-xl md:leading-7">
               {scene.title}
             </h1>
-            <p className="truncate text-[0.8125rem] leading-5 text-mist">
-              {scene.teaser}
-            </p>
+            <p className="sr-only">{scene.teaser}</p>
           </div>
         </div>
-        {hasRichTextContent(badge) && (
-          <div className="pointer-events-auto mt-5 ml-[calc((100vw-min(72vw,18rem))/2-1rem)] w-fit max-w-[calc(100vw-1.25rem)] rounded-[8px] panel px-3 py-2 text-[0.8125rem] leading-5 [overflow-wrap:anywhere] text-foam md:ml-0">
-            <RichTextRenderer
-              value={badge}
-              className="space-y-1 !text-[0.8125rem] !leading-5 !text-foam [&_p]:m-0"
-            />
-          </div>
-        )}
+        <div className="pointer-events-auto flex shrink-0 items-center gap-2">
+          <HotspotList
+            hotspots={hotspots}
+            visited={visited}
+            currentId={activeHotspotId ?? focusedHotspotId}
+            onOpen={onOpenHotspot}
+            textHref={textVersionPath(locale, scene.slug)}
+            credits={scene.credits.trim()}
+          />
+          <LanguageSwitch />
+        </div>
       </div>
-      <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-2">
-        <LanguageSwitch />
-        <HotspotList
-          hotspots={hotspots}
-          visited={visited}
-          activeHotspotId={activeHotspotId}
-          onOpen={onOpenHotspot}
-          credits={scene.credits.trim()}
-        />
-      </div>
+      {hasRichTextContent(badge) && (
+        <div className="pointer-events-auto mt-5 ml-[calc((100vw-min(72vw,18rem))/2-0.75rem)] w-fit max-w-[calc(100vw-1.25rem)] rounded-[8px] panel px-3 py-2 text-[0.8125rem] leading-5 [overflow-wrap:anywhere] text-foam md:ml-0">
+          <RichTextRenderer
+            value={badge}
+            className="space-y-1 !text-[0.8125rem] !leading-5 !text-foam [&_p]:m-0"
+          />
+        </div>
+      )}
     </header>
   );
 }

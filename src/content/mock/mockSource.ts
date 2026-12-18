@@ -17,7 +17,43 @@ interface MockHotspot {
   title: Localised;
   body?: Localised;
   video?: boolean;
+  /** Pictures with their captions and descriptions in both languages (the hero photo stands in for each). */
+  images?: { caption: Localised; alt: Localised }[];
 }
+
+// Captions from the GEOMAR media inventory, plus a long one to check that captions wrap instead of being cut.
+const munitionImages: MockHotspot['images'] = [
+  {
+    caption: {
+      de: 'Nicht explodierte Seemine am Meeresboden',
+      en: 'Unexploded sea mine on the seabed',
+    },
+    alt: {
+      de: 'Eine runde, bewachsene Seemine liegt auf sandigem Grund.',
+      en: 'A round, overgrown sea mine lies on sandy ground.',
+    },
+  },
+  {
+    caption: {
+      de: 'Korrodierte Fi-103-(V1-)Gefechtsköpfe – Sprengstoff löst sich im Wasser',
+      en: 'Corroded Fi 103 (V1) warheads — explosive dissolving into the water',
+    },
+    alt: {
+      de: 'Aufgerissene, rostige Gefechtsköpfe zwischen Muscheln.',
+      en: 'Split, rusted warheads among mussels.',
+    },
+  },
+  {
+    caption: {
+      de: 'Ein Forschungstaucher dokumentiert eine korrodierte Granathülse in der Kolberger Heide, in etwa 12 m Tiefe und bei schlechter Sicht',
+      en: 'A research diver documents a corroded shell casing at Kolberger Heide, at about 12 m depth and in poor visibility',
+    },
+    alt: {
+      de: 'Ein Taucher mit Lampe neben einer Granathülse am Meeresgrund.',
+      en: 'A diver with a lamp next to a shell casing on the seabed.',
+    },
+  },
+];
 
 type MockViewpoint = Localised & { anchor?: string };
 
@@ -74,6 +110,7 @@ const scenes: MockScene[] = [
           de: placeholderBody.de,
           en: 'Around 1.6 million tonnes of conventional ammunition — and up to 5,000 tonnes of chemical ammunition — lie in the North Sea and the Baltic: sea mines, bombs, grenades, phosphorus. Most dates from the two world wars. Some was deliberately dumped, some lost in accidents. It has rested on the seabed ever since.',
         },
+        images: munitionImages,
       },
       {
         anchor: 'hs_corrosion',
@@ -226,7 +263,13 @@ function buildScene(mock: MockScene, locale: Locale): Scene {
     order: index + 1,
     title: h.title[locale],
     body: paragraph((h.body ?? placeholderBody)[locale]),
-    images: [],
+    images: (h.images ?? []).map((image) => ({
+      url: '/hero/seabed-1600.webp',
+      width: 1600,
+      height: 900,
+      alt: image.alt[locale],
+      caption: image.caption[locale],
+    })),
     image: null,
     video: h.video
       ? { url: '/placeholders/hotspot-video.webm', alt: '' }
