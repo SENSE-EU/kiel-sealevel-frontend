@@ -114,7 +114,24 @@ describe('PageRoute', () => {
   });
 
   it('shows a localized compact preview control for long content', () => {
-    const body = `${'content '.repeat(60)}<full>`;
+    const body = [
+      {
+        type: 'paragraph' as const,
+        children: [{ type: 'text' as const, text: 'content '.repeat(60) }],
+      },
+      {
+        type: 'paragraph' as const,
+        children: [
+          { type: 'text' as const, text: 'The complete ' },
+          { type: 'text' as const, text: 'rich-text tail', bold: true },
+          {
+            type: 'link' as const,
+            url: 'https://example.com/full-text',
+            children: [{ type: 'text' as const, text: ' is linked.' }],
+          },
+        ],
+      },
+    ];
     contentHooks.usePage.mockReturnValue({
       status: 'ready',
       data: {
@@ -136,7 +153,8 @@ describe('PageRoute', () => {
     expect(english).toContain('Read more');
     expect(english).toContain('aria-expanded="false"');
     expect(english).toContain('…');
-    expect(english).not.toContain('<full>');
+    expect(english).toContain('<strong>rich-text tail</strong>');
+    expect(english).toContain('href="https://example.com/full-text"');
     expect(german).toContain('Mehr lesen');
   });
 
@@ -194,6 +212,37 @@ describe('PageRoute', () => {
     expect(html).not.toContain('<details');
     expect(html).not.toContain('<section id="partners"');
     expect(html).toContain('https://example.com');
+  });
+
+  it('renders a partner description in full inside its disclosure', () => {
+    const description = `${'a'.repeat(200)} unique-tail-after-200 ${'b'.repeat(127)}`;
+    contentHooks.usePage.mockReturnValue({
+      status: 'ready',
+      data: {
+        ...page,
+        content: [
+          {
+            type: 'partners',
+            heading: 'Partners',
+            partners: [
+              {
+                name: 'Long-description partner',
+                logo: null,
+                alternativeText: '',
+                description,
+                url: null,
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    const html = renderPage();
+
+    expect(description).toHaveLength(350);
+    expect(html).toContain('unique-tail-after-200');
+    expect(html).toContain(description);
   });
 });
 
