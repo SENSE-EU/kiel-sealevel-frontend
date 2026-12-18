@@ -22,3 +22,23 @@ export function useScene(slug: string, locale: Locale) {
     ),
   );
 }
+
+export function useSite(locale: Locale) {
+  return useResource(
+    useCallback(
+      async (signal: AbortSignal) =>
+        (await getContentSource()).getSite(locale, signal),
+      [locale],
+    ),
+  );
+}
+
+export function usePage(slug: string, locale: Locale) {
+  return useResource(
+    useCallback(
+      async (signal: AbortSignal) =>
+        (await getContentSource()).getPage(slug, locale, signal),
+      [slug, locale],
+    ),
+  );
+}

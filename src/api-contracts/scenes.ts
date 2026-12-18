@@ -24,6 +24,7 @@ export const SceneSummarySchema = z.object({
   slug: SlugSchema,
   title: ShortLabelSchema,
   teaser: z.string(),
+  active: z.boolean(),
   cardImage: MediaSchema.nullable(),
 });
 
@@ -47,6 +48,7 @@ export const HotspotSchema = z.object({
 });
 
 export const SceneDetailSchema = SceneSummarySchema.extend({
+  badge: RichTextSchema.optional(),
   model: MediaSchema.nullable(),
   startViewpointId: DocumentIdSchema.nullable(),
   credits: z.string().max(260),

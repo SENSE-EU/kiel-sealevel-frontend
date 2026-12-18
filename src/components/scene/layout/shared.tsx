@@ -2,6 +2,10 @@ import { type RefObject, useEffect, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { LanguageSwitch } from '@/components/LanguageSwitch';
+import {
+  hasRichTextContent,
+  RichText as RichTextRenderer,
+} from '@/components/RichText';
 import type { Hotspot, RichText, Scene } from '@/content/types';
 import type { Insets } from '@/engine/SceneEngine';
 import type { Locale } from '@/i18n/locales';
@@ -134,10 +138,7 @@ export const roundButton =
 export const textVersionPath = (locale: Locale, slug: string) =>
   `/${locale}/scenes/${slug}/text`;
 
-/**
- * One slim row, so the scene and the cards get the room: back, the title, where the visitor is (with the
- * list of all stations behind it) and the language. The teaser is left to screen readers.
- */
+/** Back link, title, scene controls, and the optional CMS badge. */
 export function SceneHeader({
   scene,
   locale,
@@ -148,34 +149,45 @@ export function SceneHeader({
   onOpenHotspot,
 }: LayoutProps) {
   const { t } = useTranslation();
+  const badge = scene.badge;
   return (
-    <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 bg-linear-to-b from-abyss/55 to-transparent px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-5 md:gap-3 md:px-5 md:pt-3">
-      <div className="flex min-w-0 items-center gap-2.5 md:gap-3">
-        <Link
-          to={`/${locale}`}
-          aria-label={t('scene.back')}
-          className={`pointer-events-auto ${roundButton}`}
-        >
-          <ChevronLeft />
-        </Link>
-        <div className="min-w-0">
-          <h1 className="truncate display text-lg leading-6 font-normal md:text-xl md:leading-7">
-            {scene.title}
-          </h1>
-          <p className="sr-only">{scene.teaser}</p>
+    <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col bg-linear-to-b from-abyss/55 to-transparent px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-5 md:px-5 md:pt-3">
+      <div className="flex min-w-0 items-center justify-between gap-2 md:gap-3">
+        <div className="flex min-w-0 items-center gap-2.5 md:gap-3">
+          <Link
+            to={`/${locale}`}
+            aria-label={t('scene.back')}
+            className={`pointer-events-auto ${roundButton}`}
+          >
+            <ChevronLeft />
+          </Link>
+          <div className="min-w-0">
+            <h1 className="truncate display text-lg leading-6 font-normal md:text-xl md:leading-7">
+              {scene.title}
+            </h1>
+            <p className="sr-only">{scene.teaser}</p>
+          </div>
+        </div>
+        <div className="pointer-events-auto flex shrink-0 items-center gap-2">
+          <HotspotList
+            hotspots={hotspots}
+            visited={visited}
+            currentId={activeHotspotId ?? focusedHotspotId}
+            onOpen={onOpenHotspot}
+            textHref={textVersionPath(locale, scene.slug)}
+            credits={scene.credits.trim()}
+          />
+          <LanguageSwitch />
         </div>
       </div>
-      <div className="pointer-events-auto flex shrink-0 items-center gap-2">
-        <HotspotList
-          hotspots={hotspots}
-          visited={visited}
-          currentId={activeHotspotId ?? focusedHotspotId}
-          onOpen={onOpenHotspot}
-          textHref={textVersionPath(locale, scene.slug)}
-          credits={scene.credits.trim()}
-        />
-        <LanguageSwitch />
-      </div>
+      {hasRichTextContent(badge) && (
+        <div className="pointer-events-auto mt-5 ml-[calc((100vw-min(72vw,18rem))/2-0.75rem)] w-fit max-w-[calc(100vw-1.25rem)] rounded-[8px] panel px-3 py-2 text-[0.8125rem] leading-5 [overflow-wrap:anywhere] text-foam md:ml-0">
+          <RichTextRenderer
+            value={badge}
+            className="space-y-1 !text-[0.8125rem] !leading-5 !text-foam [&_p]:m-0"
+          />
+        </div>
+      )}
     </header>
   );
 }

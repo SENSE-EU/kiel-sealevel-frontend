@@ -5,9 +5,14 @@ import type {
   InlineNodeDto,
   LinkNodeDto,
   MediaDto,
+  PageDto,
+  PageSectionDto,
+  PartnerDto,
+  PublicLinkDto,
   RichTextDto,
   SceneDetailDto,
   SceneSummaryDto,
+  SiteSettingsDto,
   TextNodeDto,
   ViewpointDto,
 } from '@/api-contracts';
@@ -24,6 +29,11 @@ export type Viewpoint = ViewpointDto;
 export type SceneSummary = SceneSummaryDto;
 export type Hotspot = HotspotDto;
 export type Scene = SceneDetailDto;
+export type PublicLink = PublicLinkDto;
+export type SiteSettings = SiteSettingsDto;
+export type Partner = PartnerDto;
+export type PageSection = PageSectionDto;
+export type Page = PageDto;
 /** One picture or video on a hotspot card. */
 export interface CardMedia {
   kind: 'image' | 'video';
@@ -44,6 +54,14 @@ export interface ContentSource {
     locale: Locale,
     signal?: AbortSignal,
   ): Promise<Scene | null>;
+  /** The optional shared site configuration, or null before an editor has configured it. */
+  getSite(locale: Locale, signal?: AbortSignal): Promise<SiteSettings | null>;
+  /** A public CMS page, or null when it does not exist in either locale. */
+  getPage(
+    slug: string,
+    locale: Locale,
+    signal?: AbortSignal,
+  ): Promise<Page | null>;
 }
 
 export class ContentUnavailableError extends Error {

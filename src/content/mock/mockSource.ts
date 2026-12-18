@@ -59,6 +59,7 @@ type MockViewpoint = Localised & { anchor?: string };
 
 interface MockScene {
   slug: string;
+  active?: boolean;
   title: Localised;
   teaser: Localised;
   credits?: Localised;
@@ -290,6 +291,7 @@ function buildScene(mock: MockScene, locale: Locale): Scene {
   return {
     id: mock.slug,
     slug: mock.slug,
+    active: mock.active ?? true,
     title: mock.title[locale],
     teaser: mock.teaser[locale],
     cardImage: null,
@@ -315,4 +317,6 @@ export const mockSource: ContentSource = {
     const scene = scenes.find((candidate) => candidate.slug === slug);
     return scene ? buildScene(scene, locale) : null;
   },
+  getSite: async () => null,
+  getPage: async () => null,
 };
