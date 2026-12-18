@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { SceneDetailDto } from '@/api-contracts';
+import type { PageDto, SceneDetailDto, SiteSettingsDto } from '@/api-contracts';
 import { ContentUnavailableError } from '@/content/types';
 import { strapiSource } from './strapiSource';
 
@@ -17,8 +17,10 @@ const hotspot = (id: string, title: string, order: number) => ({
 const en: SceneDetailDto = {
   id: 's1',
   slug: 'munitions',
+  active: true,
   title: 'Munitions',
   teaser: 'English teaser',
+  badge: 'English badge',
   cardImage: null,
   model: { url: '/uploads/scene.glb', alt: '', sizeBytes: 2097152 },
   startViewpointId: 'v1',
@@ -31,11 +33,56 @@ const en: SceneDetailDto = {
 
 const de: SceneDetailDto = {
   ...en,
+  active: false,
   title: 'Munition',
   teaser: '',
+  badge: 'Deutsches Abzeichen',
   model: null,
   viewpoints: [],
   hotspots: [hotspot('h1', 'Erstes', 1)],
+};
+
+const siteEn: SiteSettingsDto = {
+  landingTitle: 'English landing title',
+  landingDescription: 'English landing description',
+  landingBackground: null,
+  navigation: [{ label: 'About', href: '/about' }],
+  footerLinks: [{ label: 'Contact', href: 'mailto:team@example.com' }],
+};
+
+const siteDe: SiteSettingsDto = {
+  landingTitle: 'Deutscher Starttitel',
+  landingDescription: '',
+  landingBackground: null,
+  navigation: [],
+  footerLinks: [],
+};
+
+const pageEn: PageDto = {
+  id: 'about',
+  title: 'About',
+  slug: 'about',
+  content: [
+    {
+      type: 'content-card',
+      heading: 'English heading',
+      body: 'English body',
+      link: null,
+    },
+  ],
+};
+
+const pageDe: PageDto = {
+  ...pageEn,
+  title: 'Über',
+  content: [
+    {
+      type: 'content-card',
+      heading: 'Deutsche Überschrift',
+      body: 'Deutscher Text',
+      link: null,
+    },
+  ],
 };
 
 type Reply = object | number;
@@ -57,6 +104,8 @@ function stubApi(routes: Record<string, Reply>) {
 }
 
 const scene = (locale: string) => `/cms/api/public/scenes/munitions?${locale}`;
+const site = (locale: string) => `/cms/api/public/site?${locale}`;
+const page = (locale: string) => `/cms/api/public/pages/about?${locale}`;
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -70,6 +119,8 @@ describe('strapiSource.getScene', () => {
 
     expect(result?.title).toBe('Munition');
     expect(result?.teaser).toBe('English teaser');
+    expect(result?.active).toBe(false);
+    expect(result?.badge).toBe('Deutsches Abzeichen');
     expect(result?.model?.sizeBytes).toBe(2097152);
     expect(result?.viewpoints).toHaveLength(1);
     expect(result?.hotspots.map((h) => h.title)).toEqual(['Erstes', 'Second']);
@@ -126,6 +177,7 @@ describe('strapiSource.listScenes', () => {
     const summary = (id: string, title: string, teaser = '') => ({
       id,
       slug: id,
+      active: true,
       title,
       teaser,
       cardImage: null,
@@ -149,6 +201,7 @@ describe('strapiSource.listScenes', () => {
     const valid = {
       id: 'a',
       slug: 'a',
+      active: true,
       title: 'A',
       teaser: '',
       cardImage: null,
@@ -182,5 +235,44 @@ describe('strapiSource.listScenes', () => {
       '/cms/api/public/scenes?en': { data: [] },
     });
     expect(await strapiSource.listScenes('de')).toEqual([]);
+  });
+});
+
+describe('strapiSource site and pages', () => {
+  it('keeps the requested site locale intact instead of merging ordered links', async () => {
+    stubApi({
+      [site('de')]: { data: siteDe },
+      [site('en')]: { data: siteEn },
+    });
+
+    const result = await strapiSource.getSite('de');
+
+    expect(result?.landingTitle).toBe('Deutscher Starttitel');
+    expect(result?.landingDescription).toBe('');
+    expect(result?.navigation).toEqual([]);
+  });
+
+  it('uses the fallback locale when a page has no requested locale version', async () => {
+    stubApi({ [page('en')]: { data: pageEn } });
+
+    expect((await strapiSource.getPage('about', 'de'))?.title).toBe('About');
+  });
+
+  it('keeps ordered page sections from the requested locale', async () => {
+    stubApi({
+      [page('de')]: { data: pageDe },
+      [page('en')]: { data: pageEn },
+    });
+
+    expect(
+      (await strapiSource.getPage('about', 'de'))?.content[0]?.heading,
+    ).toBe('Deutsche Überschrift');
+  });
+
+  it('does not request a reserved scene page slug', async () => {
+    const fetchMock = stubApi({});
+
+    expect(await strapiSource.getPage('scenes', 'de')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

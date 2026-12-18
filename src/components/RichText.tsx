@@ -85,7 +85,85 @@ function renderBlock(block: BlockNode, index: number): ReactNode {
   }
 }
 
-export function RichText({ value }: { value: RichTextValue }) {
+function hasInlineContent(nodes: InlineNode[]): boolean {
+  return nodes.some((node) =>
+    node.type === 'link'
+      ? hasInlineContent(node.children)
+      : Boolean(node.text.trim()),
+  );
+}
+
+function inlineText(nodes: InlineNode[]): string {
+  return nodes
+    .map((node) =>
+      node.type === 'link' ? inlineText(node.children) : node.text,
+    )
+    .join('');
+}
+
+function blockText(block: BlockNode): string {
+  if (block.type === 'image') {
+    return '';
+  }
+  if (block.type === 'list') {
+    return block.children.map(blockText).filter(Boolean).join('\n');
+  }
+  return inlineText(block.children);
+}
+
+function hasBlockContent(block: BlockNode): boolean {
+  if (block.type === 'image') {
+    return true;
+  }
+  if (block.type === 'list') {
+    return block.children.some(hasBlockContent);
+  }
+  return hasInlineContent(block.children);
+}
+
+/** True when a rich-text value contains a visible block or non-whitespace text. */
+export function hasRichTextContent(
+  value: RichTextValue | null | undefined,
+): value is RichTextValue {
+  if (typeof value === 'string') {
+    return Boolean(value.trim());
+  }
+  return Boolean(value?.some(hasBlockContent));
+}
+
+/** A text-only preview that keeps block and list items separate before it is shortened. */
+export function richTextPlainText(value: RichTextValue): string {
+  if (typeof value === 'string') {
+    return value.trim();
+  }
+  return value.map(blockText).filter(Boolean).join('\n\n');
+}
+
+export function richTextPreview(
+  value: RichTextValue,
+  maximumCharacters: number,
+): { text: string; truncated: boolean } {
+  const text = richTextPlainText(value);
+  const characters = Array.from(text);
+  if (characters.length <= maximumCharacters) {
+    return { text, truncated: false };
+  }
+  const candidate = characters.slice(0, maximumCharacters).join('');
+  const boundary = candidate.lastIndexOf(' ');
+  const shortened =
+    boundary > maximumCharacters * 0.75
+      ? candidate.slice(0, boundary)
+      : candidate;
+  return { text: `${shortened.trimEnd()}…`, truncated: true };
+}
+
+export function RichText({
+  value,
+  className = '',
+}: {
+  value: RichTextValue;
+  className?: string;
+}) {
   const blocks =
     typeof value === 'string'
       ? value
@@ -94,7 +172,9 @@ export function RichText({ value }: { value: RichTextValue }) {
           .map((text, index) => <p key={index}>{text}</p>)
       : value.map(renderBlock);
   return (
-    <div className="space-y-3.5 text-[0.9375rem] leading-[1.6] text-pretty text-foam/85 [&_strong]:font-medium [&_strong]:text-foam">
+    <div
+      className={`space-y-3.5 text-[0.9375rem] leading-[1.6] text-pretty text-foam/85 [&_strong]:font-medium [&_strong]:text-foam ${className}`}
+    >
       {blocks}
     </div>
   );

@@ -1,14 +1,19 @@
 import { z } from 'zod';
 import {
+  PageParamsSchema,
+  PageResponseSchema,
   SceneDetailResponseSchema,
   SceneParamsSchema,
   SceneSummarySchema,
+  SiteResponseSchema,
 } from '@/api-contracts';
 import {
   ContentUnavailableError,
   type ContentSource,
+  type Page,
   type Scene,
   type SceneSummary,
+  type SiteSettings,
 } from '@/content/types';
 import { fallbackLocale, type Locale } from '@/i18n/locales';
 import { mergeById, mergeScene } from './merge';
@@ -91,6 +96,11 @@ async function fetchBothLocales<T>(
   });
 }
 
+/** Page sections and navigation are ordered editorial content, so use the requested locale as a whole. */
+function preferPrimary<T>(primary: T | null, fallback: T | null): T | null {
+  return primary ?? fallback;
+}
+
 export const strapiSource: ContentSource = {
   listScenes(locale, signal) {
     return fetchBothLocales<SceneSummary[]>(
@@ -120,6 +130,31 @@ export const strapiSource: ContentSource = {
           )
         )?.data ?? null,
       mergeScene,
+      signal,
+    );
+  },
+
+  getSite(locale, signal) {
+    return fetchBothLocales<SiteSettings | null>(
+      locale,
+      async (l) =>
+        (await fetchPublic('site', SiteResponseSchema, l, signal))?.data ??
+        null,
+      preferPrimary,
+      signal,
+    );
+  },
+
+  getPage(slug, locale, signal) {
+    if (!PageParamsSchema.safeParse({ slug }).success) {
+      return Promise.resolve(null);
+    }
+    return fetchBothLocales<Page | null>(
+      locale,
+      async (l) =>
+        (await fetchPublic(`pages/${slug}`, PageResponseSchema, l, signal))
+          ?.data ?? null,
+      preferPrimary,
       signal,
     );
   },

@@ -3,6 +3,7 @@ import { DEFAULT_LOCALE } from '@/i18n/locales';
 import { LandingRoute } from '@/routes/LandingRoute';
 import { LocaleLayout } from '@/routes/LocaleLayout';
 import { NotFoundRoute } from '@/routes/NotFoundRoute';
+import { PageRoute } from '@/routes/PageRoute';
 import { RouteError } from '@/routes/RouteError';
 import { SceneRoute } from '@/routes/SceneRoute';
 
@@ -17,6 +18,7 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <LandingRoute /> },
           { path: 'scenes/:slug', element: <SceneRoute /> },
+          { path: ':slug', element: <PageRoute /> },
           { path: '*', element: <NotFoundRoute /> },
         ],
       },

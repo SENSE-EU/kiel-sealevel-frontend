@@ -1,5 +1,15 @@
 {
   "appName": "SEALEVEL",
+  "site": {
+    "navigation": "Navigation",
+    "footer": "Fußzeile"
+  },
+  "page": {
+    "readMore": "Mehr lesen",
+    "readLess": "Weniger anzeigen",
+    "previousPartners": "Vorherige Partner",
+    "nextPartners": "Nächste Partner"
+  },
   "language": {
     "label": "Sprache",
     "de": "Deutsch",
@@ -10,6 +20,7 @@
     "heading": "Tauchen Sie ein in die Kieler Förde",
     "intro": "Entdecken Sie drei Unterwasserszenen aus der Förde: Munition am Meeresboden, eine Seegraswiese im Wandel durch steigende Temperaturen und Steinriffe, die einst abgebaut wurden.",
     "choose": "Wähle eine Szene zum Eintauchen",
+    "comingSoon": "Demnächst",
     "empty": "Es sind noch keine Szenen verfügbar."
   },
   "status": {

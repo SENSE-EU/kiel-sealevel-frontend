@@ -1,5 +1,15 @@
 {
   "appName": "SEALEVEL",
+  "site": {
+    "navigation": "Navigation",
+    "footer": "Footer"
+  },
+  "page": {
+    "readMore": "Read more",
+    "readLess": "Read less",
+    "previousPartners": "Previous partners",
+    "nextPartners": "Next partners"
+  },
   "language": {
     "label": "Language",
     "de": "Deutsch",
@@ -10,6 +20,7 @@
     "heading": "Dive into Kiel's waters",
     "intro": "Discover three underwater scenes from Kiel Fjord: ammunition on the seafloor, a seagrass meadow changing in response to rising temperatures, and rocky reefs that were once removed for their stone.",
     "choose": "Choose a scene to dive in",
+    "comingSoon": "Coming soon",
     "empty": "No scenes are available yet."
   },
   "status": {

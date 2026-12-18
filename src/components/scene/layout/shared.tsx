@@ -2,6 +2,10 @@ import { type RefObject, useEffect, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { LanguageSwitch } from '@/components/LanguageSwitch';
+import {
+  hasRichTextContent,
+  RichText as RichTextRenderer,
+} from '@/components/RichText';
 import type { Hotspot, RichText, Scene } from '@/content/types';
 import type { Insets } from '@/engine/SceneEngine';
 import type { Locale } from '@/i18n/locales';
@@ -140,24 +144,35 @@ export function SceneHeader({
   onOpenHotspot,
 }: LayoutProps) {
   const { t } = useTranslation();
+  const badge = scene.badge;
   return (
     <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 bg-linear-to-b from-abyss/55 to-transparent px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-10 md:px-5 md:pt-5">
-      <div className="flex min-w-0 items-center gap-3.5">
-        <Link
-          to={`/${locale}`}
-          aria-label={t('scene.back')}
-          className={`pointer-events-auto ${roundButton}`}
-        >
-          <ChevronLeft />
-        </Link>
-        <div className="min-w-0">
-          <h1 className="truncate display text-xl leading-7 font-normal md:text-[1.625rem] md:leading-8">
-            {scene.title}
-          </h1>
-          <p className="truncate text-[0.8125rem] leading-5 text-mist">
-            {scene.teaser}
-          </p>
+      <div className="min-w-0">
+        <div className="flex min-w-0 items-center gap-3.5">
+          <Link
+            to={`/${locale}`}
+            aria-label={t('scene.back')}
+            className={`pointer-events-auto ${roundButton}`}
+          >
+            <ChevronLeft />
+          </Link>
+          <div className="min-w-0">
+            <h1 className="truncate display text-xl leading-7 font-normal md:text-[1.625rem] md:leading-8">
+              {scene.title}
+            </h1>
+            <p className="truncate text-[0.8125rem] leading-5 text-mist">
+              {scene.teaser}
+            </p>
+          </div>
         </div>
+        {hasRichTextContent(badge) && (
+          <div className="pointer-events-auto mt-5 ml-[calc((100vw-min(72vw,18rem))/2-1rem)] w-fit max-w-[calc(100vw-1.25rem)] rounded-[8px] panel px-3 py-2 text-[0.8125rem] leading-5 [overflow-wrap:anywhere] text-foam md:ml-0">
+            <RichTextRenderer
+              value={badge}
+              className="space-y-1 !text-[0.8125rem] !leading-5 !text-foam [&_p]:m-0"
+            />
+          </div>
+        )}
       </div>
       <div className="pointer-events-auto flex shrink-0 flex-col items-end gap-2">
         <LanguageSwitch />
