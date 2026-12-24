@@ -55,12 +55,17 @@ The labels are written in the page language (set from React with `SceneEngine.se
 The S2 seagrass meadow (`seagrass-meadow`, version of 4 Dec 2026) is one site, 3-4 m deep, with a single chapter. Its
 package is the base pack (`seabed_scene.glb`: seabed, stones, pier, monitoring station, planting frames, anchors) and
 the vegetation (`vegetation.glb`, `vegetation_instances.json`), with no close-up packs. Its definition
-(`src/scenes/seagrass-meadow/`) uses the `fjord` look, batches vegetation per 4 m cell with distance culling, and
-switches on these modules:
+(`src/scenes/seagrass-meadow/`) uses the `fjord` look and batches vegetation per 4 m cell. Mussels and bladderwrack
+change to simplified copies with distance, made in the browser after the scene shows, and stay in view until the water
+hides them; loose leaves and shells shrink away between 4.2 and 6 m. It switches on these modules:
 
 - `rippleGround`: wave ripples on clean sand, grain, detritus, and the packed-shell floor of the mussel bed (its
   position and the ripple direction are options, not literals);
-- `eelgrass`: painted alpha-tested blade cards with a per-clump tint, and no shadow pass for thin plants;
+- `meadow`: the seagrass, drawn blade by blade. It takes the position and height of every `VEG_Eelgrass*` clump in the
+  package and grows its own blades there, at 90% of the height, with a darker sea floor under them; young shoots in the
+  planting frames (`VEG_EelgrassShoot*`) get fewer, narrower blades. This departs from the reference viewer on purpose:
+  its cards repeated one painted texture and broke up with distance. The package's own eelgrass meshes are only read for
+  their height, so a new delivery can move, add or resize clumps, but changes to those meshes' shape don't show;
 - `mussels` (shared with munitions): the mussel shell textures;
 - `waterSurface`: the surface at 3.6 m with Snell's window, seen from below.
 
@@ -112,6 +117,17 @@ Bake sunlight occlusion on receiving meshes too. The mine chapter seabed carries
 GLB under 10 MB, under 100k triangles, textures up to 2K and compressed. Draco, meshopt and KTX2 are all supported.
 Going over logs a console warning but still loads. Bought assets never go in this repo; `.gitignore` blocks the usual
 3D formats.
+
+That limit is per file. What is drawn in one frame, the whole scene together, stays under 120k triangles on desktop and
+100k on phones. The seagrass meadow keeps to it by itself: its grass gets what the rest of the scene leaves. Check it
+with `npm run triangles -- --scene seagrass-meadow --device desktop` (and `phone`), which goes over every viewpoint and
+hotspot with the full drag and zoom range, and checks that plants changing detail level can't be seen. Run it after
+changing the scene's package, plants or detail levels.
+
+A scene can also list cheaper settings for phones that can't keep up (`phoneQuality` in its stage). The engine steps down
+when frames stay slower than 25 a second, and never back up during a visit.
+
+The canvas is opaque in every scene (`src/engine/createRenderer.ts`), so soft edges never let the page show through.
 
 ## Strapi
 
