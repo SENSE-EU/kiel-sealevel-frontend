@@ -42,7 +42,7 @@ export const definition: SceneDefinition = {
         [-1.2, 0.6, -2.8, 0.3],
       ],
     },
-    snow: { count: 3000, size: [12, 3, 12] },
+    snow: { count: 1500, size: [12, 3, 12] },
     shadow: { halfSize: 5, far: 25 },
     camera: { near: 0.05, horizontalFov: 61.9, maxVerticalFov: 74 },
     swayScale: 0.25,
