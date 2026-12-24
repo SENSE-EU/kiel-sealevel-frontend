@@ -44,6 +44,9 @@ const CHANNEL_TOLERANCE = 8;
 /** Most of the picture that may change when plants switch detail level. */
 const MAX_SWITCH_SHARE = 0.0005;
 
+/** The scenes with plants that change detail level. */
+const simplifies = scene === 'seagrass-meadow';
+
 /** The parts of the engine this script drives, private ones included. */
 interface Engine {
   renderer: WebGLRenderer;
@@ -78,20 +81,22 @@ async function open(browser: Browser, query: string) {
     timeout: 120_000,
   });
   await page.waitForLoadState('networkidle');
-  // Simplified plants arrive a moment after the scene shows. Scenes without any just wait this out.
-  await page
-    .waitForFunction(
+  // Simplified plants arrive a moment after the scene shows. Without them, or the blades, there is less to
+  // measure and every check would pass.
+  if (simplifies)
+    await page.waitForFunction(
       () => {
-        let ready = false;
+        let simplified = false;
+        let blades = false;
         (window.__sceneEngine as unknown as Engine).scene.traverse((object) => {
-          if (object.userData.simplified) ready = true;
+          if (object.userData.simplified) simplified = true;
+          if (object.name.startsWith('BLADES:')) blades = true;
         });
-        return ready;
+        return simplified && blades;
       },
       null,
-      { timeout: 5_000 },
-    )
-    .catch(() => {});
+      { timeout: 20_000 },
+    );
   // From here on the script draws every frame itself.
   await page.evaluate(() =>
     (window.__sceneEngine as unknown as Engine).renderer.setAnimationLoop(null),
