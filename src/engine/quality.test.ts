@@ -12,6 +12,11 @@ it('steps down when most frames are slow, one level at a time', () => {
   expect(run(slow, frames(120, 55)).level).toBe(2);
 });
 
+it('relieves a very slow device within seconds, not after so many frames', () => {
+  // Five frames a second: down one level in under six seconds.
+  expect(run(startQuality(), frames(28, 200)).level).toBe(1);
+});
+
 it('stays put at the 30 fps phones idle at, and at anything faster', () => {
   expect(run(startQuality(), frames(2000, 33.4)).level).toBe(0);
   expect(run(startQuality(), frames(2000, 16.7)).level).toBe(0);
