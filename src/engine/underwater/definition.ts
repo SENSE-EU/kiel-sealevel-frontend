@@ -142,6 +142,8 @@ export interface VegetationRecipe {
     name: string;
     matrices: Matrix4[];
   }) => void;
+  /** Whether to draw the plant at a placement. Without it, all are. Not used with `plant`. */
+  keep?: (placement: Matrix4) => boolean;
   /**
    * Another shape for this prototype, at the same placements: level 0, and one for each level the stage's
    * `simplify` lists for it, in place of the simplifier's. The vegetation disposes them.

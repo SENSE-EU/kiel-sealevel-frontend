@@ -169,6 +169,8 @@ export function createVegetation(
       { chapter: { id: string; centre: Vector3 } | null; indices: number[] }
     >();
     for (let i = 0; i < matrices.length / 16; i++) {
+      if (recipe?.keep?.(matrix.fromArray(matrices, i * 16)) === false)
+        continue;
       position.fromArray(matrices, i * 16 + 12);
       const chapter = recipe?.oneBatch ? null : chapterOf(position);
       // One batch per cell, so whole cells outside the view are culled; otherwise one per chapter.

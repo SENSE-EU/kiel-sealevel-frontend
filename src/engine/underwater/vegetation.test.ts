@@ -150,6 +150,22 @@ it('LOD hides far cells and brings them back', () => {
   expect(grass.visible).toBe(true);
 });
 
+it('leaves out the placements a recipe does not keep', () => {
+  const prototypes = new Group();
+  prototypes.add(prototype('VEG_Shell'));
+  const { group } = createVegetation(
+    prototypes,
+    { sway: {}, instances: { VEG_Shell: placed(0, 1, 2) } },
+    context().fake,
+    [{ match: /^VEG_Shell/, keep: ({ elements }) => elements[12] !== 1 }],
+  );
+  const mesh = group.getObjectByName('VEG_Shell:only') as InstancedMesh;
+  const at = new Matrix4();
+  expect(mesh.count).toBe(2);
+  mesh.getMatrixAt(1, at);
+  expect(at.elements[12]).toBe(2);
+});
+
 it('per-instance colours are set when the recipe has them', () => {
   const { group } = twice({ cellSize: 4 });
   const grass = group.getObjectByName('VEG_Eelgrass_01:0_0') as InstancedMesh;
