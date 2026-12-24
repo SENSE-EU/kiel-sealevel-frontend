@@ -1,4 +1,5 @@
 import type {
+  BufferGeometry,
   Group,
   IUniform,
   InstancedMesh,
@@ -56,7 +57,8 @@ export interface Look {
 
 export interface SimplifyLevel {
   from: number;
-  ratio: number;
+  /** Share of the triangles to keep. Not for plants whose recipe shapes its own copies (`geometry`). */
+  ratio?: number;
 }
 
 /** Where a scene's water effects sit, fixed by the model's layout. */
@@ -140,6 +142,11 @@ export interface VegetationRecipe {
     name: string;
     matrices: Matrix4[];
   }) => void;
+  /**
+   * Another shape for this prototype, at the same placements: level 0, and one for each level the stage's
+   * `simplify` lists for it, in place of the simplifier's. The vegetation disposes them.
+   */
+  geometry?: (prototype: Mesh, level: number) => BufferGeometry;
   /**
    * The material for this prototype, already waterized. Without it, or when it returns null, the generic
    * path applies: clone the GLB material, DoubleSide, waterize with the JSON sway.

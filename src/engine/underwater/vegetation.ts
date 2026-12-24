@@ -104,7 +104,11 @@ export function createVegetation(
   /** Cells of species with simplified copies, by the geometry the copies are made from. */
   const simplifiable = new Map<
     BufferGeometry,
-    { levels: SimplifyLevel[]; cells: { mesh: InstancedMesh; at: Vector3 }[] }
+    {
+      copy(level: number): BufferGeometry | Promise<BufferGeometry>;
+      levels: SimplifyLevel[];
+      cells: { mesh: InstancedMesh; at: Vector3 }[];
+    }
   >();
   const simplified: SimplifiedCell[] = [];
   let simplifying = false;
@@ -156,6 +160,9 @@ export function createVegetation(
       context.waterize(material, { sway });
     }
     disposables.push(material);
+    const own = recipe?.geometry?.(prototype, 0);
+    if (own) disposables.push(own);
+    const geometry = own ?? prototype.geometry;
 
     const groups = new Map<
       string,
@@ -174,11 +181,7 @@ export function createVegetation(
       groups.set(key, entry);
     }
     for (const [key, { chapter, indices }] of groups) {
-      const mesh = new InstancedMesh(
-        prototype.geometry,
-        material,
-        indices.length,
-      );
+      const mesh = new InstancedMesh(geometry, material, indices.length);
       indices.forEach((source, k) =>
         mesh.setMatrixAt(k, matrix.fromArray(matrices, source * 16)),
       );
@@ -210,23 +213,25 @@ export function createVegetation(
         pattern.test(name),
       );
       if (simplify) {
-        const entry = simplifiable.get(prototype.geometry) ?? {
-          levels: simplify[1],
+        const levels = simplify[1];
+        const entry = simplifiable.get(geometry) ?? {
+          levels,
+          copy: (level) =>
+            recipe?.geometry?.(prototype, level + 1) ??
+            simplifyGeometry(geometry, levels[level]!.ratio ?? 1),
           cells: [],
         };
         entry.cells.push({ mesh, at: at ?? mesh.boundingSphere!.center });
-        simplifiable.set(prototype.geometry, entry);
+        simplifiable.set(geometry, entry);
       }
     }
   }
 
   /** Runs once the scene is showing. Until a species' copies are ready, or if they fail, it stays as it is. */
   async function simplifyFarPlants() {
-    for (const [full, { levels, cells }] of simplifiable) {
+    for (const { copy, levels, cells } of simplifiable.values()) {
       try {
-        const copies = await Promise.all(
-          levels.map(({ ratio }) => simplifyGeometry(full, ratio)),
-        );
+        const copies = await Promise.all(levels.map((_, level) => copy(level)));
         if (disposed) return;
         disposables.push(...copies);
         for (const { mesh, at } of cells) {

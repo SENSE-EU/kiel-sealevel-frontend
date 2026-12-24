@@ -244,3 +244,30 @@ it('keeps full geometry when simplifying fails', async () => {
   expect(drawnIn(group)).toEqual([2, undefined, undefined]);
   warn.mockRestore();
 });
+
+it('draws the shapes a recipe makes, at every distance, and disposes them', async () => {
+  vi.mocked(simplifyGeometry).mockClear();
+  const shapes = [0, 1, 2].map(() => new BoxGeometry());
+  const freed = vi.fn();
+  for (const shape of shapes) shape.addEventListener('dispose', freed);
+  const prototypes = new Group();
+  prototypes.add(prototype('VEG_Shell_01'));
+  const { fake } = context();
+  const { group, update, dispose } = createVegetation(
+    prototypes,
+    { sway: {}, instances: { VEG_Shell_01: placed(0.5, 1.5) } },
+    fake,
+    [{ match: /^VEG_Shell/, geometry: (_, level) => shapes[level]! }],
+    simplify,
+  );
+  const mesh = (level: string) =>
+    group.getObjectByName(`VEG_Shell_01:0_0${level}`) as InstancedMesh;
+  expect(mesh('').geometry).toBe(shapes[0]);
+  update(new Vector3(50, 0, 0));
+  await vi.waitFor(() => expect(mesh(':2')).toBeDefined());
+  expect(mesh(':1').geometry).toBe(shapes[1]);
+  expect(mesh(':2').geometry).toBe(shapes[2]);
+  expect(simplifyGeometry).not.toHaveBeenCalled();
+  dispose();
+  expect(freed).toHaveBeenCalledTimes(3);
+});
