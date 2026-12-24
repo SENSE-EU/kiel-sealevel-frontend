@@ -1,6 +1,6 @@
 import type { SceneDefinition } from '@/engine/underwater/definition';
 import { mussels } from '@/engine/underwater/modules/mussels';
-import { eelgrass } from './eelgrass';
+import { LITTER_FADE, meadow } from './meadow';
 import { rippleGround } from './rippleGround';
 import { waterSurface } from './waterSurface';
 
@@ -46,15 +46,34 @@ export const definition: SceneDefinition = {
     shadow: { halfSize: 5, far: 25 },
     camera: { near: 0.05, horizontalFov: 61.9, maxVerticalFov: 74 },
     swayScale: 0.25,
+    // Each step gives up some of both, because either can be what holds a phone back.
+    phoneQuality: [
+      { detail: 1, maxPixelRatio: 1.5 },
+      { detail: 0.7, maxPixelRatio: 1.25 },
+      { detail: 0.45, maxPixelRatio: 1 },
+    ],
     focus: [],
     ground: /^ENV_Seabed$/,
     vegetation: {
       cellSize: 4,
-      lod: [
-        [/^VEG_(Shell|EelgrassLitter)/, 6],
-        [/^VEG_(Eelgrass_|EelgrassShoot)/, 8],
-        [/^VEG_Mussel/, 9],
-        [/^VEG_Bladderwrack/, 10.5],
+      lod: [[/^VEG_(Shell|EelgrassLitter)/, LITTER_FADE[1]]],
+      // Simplified, these can stay in view until the water hides them.
+      simplify: [
+        [
+          /^VEG_Mussel/,
+          [
+            { from: 1.5, ratio: 0.6 },
+            { from: 3.5, ratio: 0.35 },
+            { from: 7, ratio: 0.2 },
+          ],
+        ],
+        [
+          /^VEG_Bladderwrack/,
+          [
+            { from: 4, ratio: 0.5 },
+            { from: 7, ratio: 0.25 },
+          ],
+        ],
       ],
     },
   },
@@ -63,7 +82,7 @@ export const definition: SceneDefinition = {
       direction: [0.906, -0.423],
       musselBed: { centre: [4.5, 4.5], radius: 1.9 },
     }),
-    eelgrass,
+    meadow(),
     mussels(),
     waterSurface({ height: 3.6, size: 90 }),
   ],
