@@ -8,11 +8,11 @@ import {
   Scene,
   Sphere,
   Vector3,
-  WebGLRenderer,
   type BufferGeometry,
   type Material,
   type Mesh,
   type Object3D,
+  type WebGLRenderer,
 } from 'three';
 import { findScenePackage } from '@/scenes/registry';
 import { AnchorHighlight } from './AnchorHighlight';
@@ -22,6 +22,7 @@ import {
   DEFAULT_PIVOT_DISTANCE,
   lookAtOrientation,
 } from './CameraRig';
+import { createRenderer } from './createRenderer';
 import { disposeObject } from './disposeObject';
 import { createEnvironment, swayOffset } from './environment';
 import { FramePacer } from './FramePacer';
@@ -101,10 +102,7 @@ export class SceneEngine {
     options: { frozenSeconds?: number } = {},
   ) {
     this.frozenSeconds = options.frozenSeconds;
-    this.renderer = new WebGLRenderer({
-      antialias: true,
-      powerPreference: 'high-performance',
-    });
+    this.renderer = createRenderer();
     this.renderer.setPixelRatio(
       Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO),
     );

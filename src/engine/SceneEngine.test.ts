@@ -4,21 +4,18 @@ import { SceneEngine } from './SceneEngine';
 import { loadScenePackage } from './underwater/scenePackage';
 
 const loop: { current: ((time: number) => void) | null } = { current: null };
-vi.mock('three', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('three')>()),
-  WebGLRenderer: class {
-    domElement = { style: {}, remove() {} };
-    setPixelRatio() {}
-    getPixelRatio() {
-      return 1;
-    }
-    setSize() {}
+vi.mock('./createRenderer', () => ({
+  createRenderer: () => ({
+    domElement: { style: {}, remove() {} },
+    setPixelRatio() {},
+    getPixelRatio: () => 1,
+    setSize() {},
     setAnimationLoop(callback: ((time: number) => void) | null) {
       loop.current = callback;
-    }
-    render() {}
-    dispose() {}
-  },
+    },
+    render() {},
+    dispose() {},
+  }),
 }));
 vi.mock('./environment', () => ({
   createEnvironment: () => ({ update() {}, dispose() {} }),
