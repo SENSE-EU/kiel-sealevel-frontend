@@ -359,8 +359,8 @@ export function keepsClump(placement: Matrix4, { centre, radius }: Bed) {
 const SHADE = {
   cells: 256,
   metres: 24,
-  reach: 0.17,
-  offset: [0.05, -0.025] as const,
+  reach: 0.1,
+  offset: [0.03, -0.015] as const,
 };
 function bedShade(clumps: readonly Vector3[]) {
   const { cells, metres, reach, offset } = SHADE;
@@ -382,7 +382,7 @@ function bedShade(clumps: readonly Vector3[]) {
   );
 }
 const SHADE_GLSL = /* glsl */ `
-  diffuseColor.rgb *= 1.0 - 0.7 * texture(uMusselShade, vWPos.xz / ${SHADE.metres.toFixed(1)} + 0.5).r;`;
+  diffuseColor.rgb *= 1.0 - 0.45 * texture(uMusselShade, vWPos.xz / ${SHADE.metres.toFixed(1)} + 0.5).r;`;
 
 /**
  * The mussel bed: the shared mussels, with a clump of separate shells at the 3D team's placements in place of

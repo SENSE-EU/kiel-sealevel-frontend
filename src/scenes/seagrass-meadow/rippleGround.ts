@@ -40,10 +40,11 @@ const ALBEDO_GLSL = /* glsl */ `
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * speck, m * sandK);
   }
   // mussel bed floor: the shells packed between the modelled clumps, dark in the gaps and rounded by their
-  // slope below. Further out, where they are smaller than a pixel, their average. Ragged outline.
+  // slope below. Further out, where they are smaller than a pixel, their average. It ends, raggedly,
+  // before the last clumps do, so that the rim stands on sand.
   vec2 bedSlope = vec2(0.0);
   float bedR = length(sp - uMusselBed.xy) / (uMusselBed.z * (1.0 + 0.22 * (vnoise(sp * 1.1) * 2.0 - 1.0)));
-  float bedK = 1.0 - smoothstep(0.66, 0.98, bedR + 0.16 * (vnoise(sp * 9.0) - 0.5));
+  float bedK = 1.0 - smoothstep(0.4, 0.78, bedR + 0.16 * (vnoise(sp * 9.0) - 0.5));
   if (bedK > 0.0) {
     float near = 1.0 - smoothstep(1.5, 4.4, sDist);
     vec3 bed = vec3(0.021, 0.023, 0.026) * (0.7 + 0.6 * vnoise(sp * 6.0));

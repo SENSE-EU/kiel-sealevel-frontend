@@ -113,9 +113,9 @@ it('casts one soft shadow on the sand, away from the piles, and frees it', () =>
       Math.floor((z / 24 + 0.5) * width) * width +
         Math.floor((x / 24 + 0.5) * width)
     ]!;
-  expect(shade(4.6, 4.5)).toBeGreaterThan(150);
-  expect(shade(4.95, 4.5)).toBeGreaterThan(10);
-  expect(shade(4.95, 4.5)).toBeLessThan(shade(4.6, 4.5));
+  expect(shade(4.53, 4.485)).toBeGreaterThan(120);
+  expect(shade(4.85, 4.5)).toBeGreaterThan(10);
+  expect(shade(4.85, 4.5)).toBeLessThan(shade(4.53, 4.485));
   expect(shade(6, 4.5)).toBe(0);
   expect(shade(-6, -4)).toBe(0);
   const freed = vi.fn();
