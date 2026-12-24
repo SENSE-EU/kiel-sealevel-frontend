@@ -27,12 +27,17 @@ import {
   Vector4,
   WebGLRenderTarget,
   type IUniform,
-  type MeshStandardMaterial,
   type PerspectiveCamera,
   type WebGLProgramParametersWithUniforms,
   type WebGLRenderer,
 } from 'three';
-import type { Look, SceneModule, ShaderHooks, Stage } from './definition';
+import type {
+  Look,
+  SceneModule,
+  ShaderHooks,
+  Stage,
+  WaterMaterial,
+} from './definition';
 import { seededRandom } from './random';
 
 /**
@@ -223,11 +228,11 @@ export interface WaterizeOptions {
 }
 
 /**
- * Patches a glTF standard material with the shared water code and the hooks of the scene's modules. Only
+ * Patches a material with the shared water code and the hooks of the scene's modules. Only
  * hooks of the modules passed in are compiled, and their names are part of the program cache key.
  */
 export function waterize(
-  material: MeshStandardMaterial,
+  material: WaterMaterial,
   uniforms: WaterUniforms,
   options: WaterizeOptions = {},
   modules: readonly SceneModule[] = [],

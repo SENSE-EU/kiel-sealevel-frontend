@@ -4,6 +4,7 @@ import type {
   InstancedMesh,
   Matrix4,
   Mesh,
+  MeshLambertMaterial,
   MeshStandardMaterial,
   Object3D,
   PerspectiveCamera,
@@ -11,9 +12,13 @@ import type {
   Vector3,
   WebGLRenderer,
 } from 'three';
+import type { QualityLevel } from '../SceneLook';
 import type { Overlay } from './effects';
 import type { VegetationData } from './vegetation';
 import type { WaterizeOptions, WaterUniforms } from './water';
+
+/** The materials the water code can patch: the two of three.js that share its lighting hooks. */
+export type WaterMaterial = MeshStandardMaterial | MeshLambertMaterial;
 
 /** '#rrggbb', sRGB as the reference viewer writes it. */
 type Rgb = string;
@@ -49,6 +54,11 @@ export interface Look {
   visibility: number;
 }
 
+export interface SimplifyLevel {
+  from: number;
+  ratio: number;
+}
+
 /** Where a scene's water effects sit, fixed by the model's layout. */
 export interface Stage {
   /** Towards the sun; normalised by the runtime. */
@@ -64,6 +74,8 @@ export interface Stage {
   swayScale: number;
   /** The subjects the light gathers on: anchor node and radius in metres. At most 4. */
   focus: [anchor: string, radius: number][];
+  /** For phones that can't keep up: see `SceneLook.qualityLevels`. */
+  phoneQuality?: readonly QualityLevel[];
   /** Meshes that get the sand shader and the ground module's hooks. */
   ground: RegExp;
   vegetation?: {
@@ -71,6 +83,11 @@ export interface Stage {
     cellSize?: number;
     /** Prototypes matching a pattern are hidden beyond this camera distance (m). */
     lod?: [pattern: RegExp, metres: number][];
+    /**
+     * Plants matching a pattern are drawn with simplified copies further out: from each `from` (metres from
+     * the camera, nearest first), a copy with about `ratio` of the triangles. Not with `instanceColour`.
+     */
+    simplify?: [pattern: RegExp, levels: SimplifyLevel[]][];
   };
 }
 
@@ -115,6 +132,15 @@ export interface ShaderHooks {
 export interface VegetationRecipe {
   match: RegExp;
   /**
+   * The module draws this species itself: no batch is built, and it gets the placements instead, before
+   * `ready`.
+   */
+  plant?: (source: {
+    prototype: Mesh;
+    name: string;
+    matrices: Matrix4[];
+  }) => void;
+  /**
    * The material for this prototype, already waterized. Without it, or when it returns null, the generic
    * path applies: clone the GLB material, DoubleSide, waterize with the JSON sway.
    */
@@ -158,7 +184,7 @@ export interface ModuleContext {
   /** Adds an object to the chapter at `at`, so it hides with it. */
   assignChapter(object: Object3D, at: Vector3): void;
   /** Patches a material with the shared water code and every module's hooks. */
-  waterize(material: MeshStandardMaterial, options?: WaterizeOptions): void;
+  waterize(material: WaterMaterial, options?: WaterizeOptions): void;
 }
 
 /** A module's working state for one loaded scene. */
@@ -174,6 +200,8 @@ export interface ModuleInstance {
   prepare?(pack: Object3D, kind?: 'pack' | 'detail'): void;
   /** Runs once, after every pack and the vegetation are in. */
   ready?(): void;
+  /** Draw with this share (0-1) of the usual detail, because the device can't keep up. */
+  setDetail?(share: number): void;
   focus?(anchor: string | null): void;
   startCameraShot?(anchor: string, reducedMotion: boolean): boolean;
   updateCameraShot?(seconds: number, delta: number): boolean;

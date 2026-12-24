@@ -86,6 +86,9 @@ export function runModules(instances: readonly ModuleInstance[]) {
     ready() {
       for (const instance of instances) instance.ready?.();
     },
+    setDetail(share: number) {
+      for (const instance of instances) instance.setDetail?.(share);
+    },
     focus(anchor: string | null) {
       for (const instance of instances) instance.focus?.(anchor);
     },
@@ -515,6 +518,10 @@ export async function loadScenePackage(
     maxPixelRatio: phone ? 1.5 : 2,
     pixelBudget: phone ? 1_000_000 : 2_500_000,
     idleFps: phone ? 30 : undefined,
+    qualityLevels: phone ? stage.phoneQuality : undefined,
+    setDetail(share) {
+      modules.setDetail(share);
+    },
     update(seconds, delta) {
       uniforms.uTime.value = seconds;
       showChapters(camera.position);

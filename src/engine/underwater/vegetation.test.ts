@@ -1,5 +1,6 @@
 import {
   BoxGeometry,
+  BufferGeometry,
   Group,
   InstancedMesh,
   Matrix4,
@@ -9,7 +10,10 @@ import {
 } from 'three';
 import { expect, it, vi } from 'vitest';
 import type { ModuleContext } from './definition';
+import { simplifyGeometry } from './simplify';
 import { createVegetation } from './vegetation';
+
+vi.mock('./simplify', () => ({ simplifyGeometry: vi.fn() }));
 
 const prototype = (name: string) => {
   const mesh = new Mesh(new BoxGeometry(), new MeshStandardMaterial());
@@ -152,4 +156,91 @@ it('per-instance colours are set when the recipe has them', () => {
   const shell = group.getObjectByName('VEG_Shell_01:0_0') as InstancedMesh;
   expect(grass.instanceColor).not.toBeNull();
   expect(shell.instanceColor).toBeNull();
+});
+
+it('a planted species is handed over and not drawn', () => {
+  const prototypes = new Group();
+  prototypes.add(prototype('VEG_Eelgrass_01'), prototype('VEG_Shell_01'));
+  const { fake } = context();
+  const plant = vi.fn();
+  const { group } = createVegetation(
+    prototypes,
+    {
+      sway: {},
+      instances: { VEG_Eelgrass_01: placed(0, 3), VEG_Shell_01: placed(1) },
+    },
+    fake,
+    [{ match: /^VEG_Eelgrass/, plant }],
+  );
+  expect(group.children.map(({ name }) => name)).toEqual(['VEG_Shell_01:only']);
+  expect(plant).toHaveBeenCalledOnce();
+  const source = plant.mock.calls[0]![0] as { matrices: Matrix4[] };
+  expect(source).toMatchObject({
+    name: 'VEG_Eelgrass_01',
+    prototype: prototypes.children[0],
+  });
+  expect(source.matrices.map((m) => m.elements[12])).toEqual([0, 3]);
+});
+
+const simplify: NonNullable<Parameters<typeof createVegetation>[4]> = {
+  cellSize: 4,
+  simplify: [
+    [
+      /^VEG_Shell/,
+      [
+        { from: 0.4, ratio: 0.6 },
+        { from: 2, ratio: 0.35 },
+      ],
+    ],
+  ],
+};
+
+/** Shells at x = 0.5 and 1.5 share cell 0_0; how many each of its meshes draws, full detail first. */
+const drawnIn = (group: Group) =>
+  ['', ':1', ':2'].map(
+    (level) =>
+      (
+        group.getObjectByName(`VEG_Shell_01:0_0${level}`) as
+          InstancedMesh | undefined
+      )?.count,
+  );
+
+it('keeps full geometry until the copies are ready, then swaps plant by plant', async () => {
+  const [middle, low] = [new BufferGeometry(), new BufferGeometry()];
+  vi.mocked(simplifyGeometry).mockImplementation(async (_, ratio) =>
+    ratio === 0.6 ? middle : low,
+  );
+  const { group, update } = twice(simplify);
+  const at = (x: number) => update(new Vector3(x, 0, 0));
+  at(50);
+  expect(drawnIn(group)).toEqual([2, undefined, undefined]);
+  await vi.waitFor(() => {
+    at(50);
+    expect(drawnIn(group)).toEqual([0, 0, 2]);
+  });
+  const mesh = (level: number) =>
+    group.getObjectByName(`VEG_Shell_01:0_0:${level}`) as InstancedMesh;
+  expect(mesh(1).geometry).toBe(middle);
+  expect(mesh(2).geometry).toBe(low);
+  // 0.3 m from the second shell and 1.3 m from the first.
+  at(1.8);
+  expect(drawnIn(group)).toEqual([1, 1, 0]);
+  const matrix = new Matrix4();
+  mesh(1).getMatrixAt(0, matrix);
+  expect(matrix.elements[12]).toBe(0.5);
+  at(3);
+  expect(drawnIn(group)).toEqual([0, 1, 1]);
+  at(1);
+  expect(drawnIn(group)).toEqual([0, 2, 0]);
+});
+
+it('keeps full geometry when simplifying fails', async () => {
+  vi.mocked(simplifyGeometry).mockRejectedValue(new Error('no WebAssembly'));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const { group, update } = twice(simplify);
+  update(new Vector3(50, 0, 0));
+  await vi.waitFor(() => expect(warn).toHaveBeenCalledOnce());
+  update(new Vector3(50, 0, 0));
+  expect(drawnIn(group)).toEqual([2, undefined, undefined]);
+  warn.mockRestore();
 });
