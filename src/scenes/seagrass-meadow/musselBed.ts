@@ -1,6 +1,7 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  MathUtils,
   Matrix4,
   Vector3,
   type Material,
@@ -8,6 +9,7 @@ import {
 import type { SceneModule } from '@/engine/underwater/definition';
 import { mussels } from '@/engine/underwater/modules/mussels';
 import { seededRandom } from '@/engine/underwater/random';
+import { shadeMap } from './shadeMap';
 
 /** Mussels in one clump, and how far from its centre they sit (m, before the placement's scale). */
 const SHELLS = 17;
@@ -324,16 +326,86 @@ function morph(material: Material) {
   material.customProgramCacheKey = () => `${waterKey.call(material)}|morph`;
 }
 
+/** Where the bed is: its centre in glTF xz and its radius, metres. */
+export interface Bed {
+  centre: readonly [x: number, z: number];
+  radius: number;
+}
+
+/** Clumps higher than this (m) grow on the piles of the pier, not on the sea floor. */
+const ON_PILES = 0.3;
+/** The share of the clumps left in the middle of the bed and outside it, and between which radii it falls. */
+const DENSITY = { middle: 1, outside: 0.25, from: 0.55, to: 0.95 };
+
+/** Whether a clump of the 3D team is drawn: the bed thins out towards its rim, with only a few beyond it. */
+export function keepsClump(placement: Matrix4, { centre, radius }: Bed) {
+  const [x, y, z] = placement.elements.slice(12) as [number, number, number];
+  if (y > ON_PILES) return true;
+  const out = Math.hypot(x - centre[0], z - centre[1]) / radius;
+  const share = MathUtils.lerp(
+    DENSITY.middle,
+    DENSITY.outside,
+    MathUtils.smoothstep(out, DENSITY.from, DENSITY.to),
+  );
+  // A fixed number from the place, so the same ones stay on every visit.
+  const pick = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
+  return pick - Math.floor(pick) < share;
+}
+
 /**
- * The mussel bed: the shared mussels, with a clump of separate shells at each of the 3D team's placements in
- * place of the package's mesh.
+ * The shadow of the whole bed on the sand: a map over a square around the origin. Every clump darkens a soft
+ * spot (`reach`, m), a little away from the sun, and together they are one shadow.
  */
-export function musselBed(): SceneModule {
+const SHADE = {
+  cells: 256,
+  metres: 24,
+  reach: 0.17,
+  offset: [0.05, -0.025] as const,
+};
+function bedShade(clumps: readonly Vector3[]) {
+  const { cells, metres, reach, offset } = SHADE;
+  const light = new Float32Array(cells * cells).fill(1);
+  const wide = Math.ceil((reach * 3 * cells) / metres);
+  for (const { x, z } of clumps) {
+    const u = ((x + offset[0]) / metres + 0.5) * cells - 0.5;
+    const v = ((z + offset[1]) / metres + 0.5) * cells - 0.5;
+    for (let j = Math.round(v) - wide; j <= Math.round(v) + wide; j++)
+      for (let i = Math.round(u) - wide; i <= Math.round(u) + wide; i++) {
+        if (i < 0 || j < 0 || i >= cells || j >= cells) continue;
+        const away = (Math.hypot(i - u, j - v) * metres) / cells / reach;
+        light[j * cells + i]! *= 1 - 0.75 * Math.exp(-away * away);
+      }
+  }
+  return shadeMap(
+    Uint8Array.from(light, (value) => (1 - value) * 255),
+    cells,
+  );
+}
+const SHADE_GLSL = /* glsl */ `
+  diffuseColor.rgb *= 1.0 - 0.7 * texture(uMusselShade, vWPos.xz / ${SHADE.metres.toFixed(1)} + 0.5).r;`;
+
+/**
+ * The mussel bed: the shared mussels, with a clump of separate shells at the 3D team's placements in place of
+ * the package's mesh, fewer towards the rim, and one soft shadow under them all instead of one per shell.
+ * Made afresh for every visit, because it keeps the clumps it is given.
+ */
+export function musselBed(bed: Bed): SceneModule {
   const shared = mussels();
+  const clumps: Vector3[] = [];
+  const uMusselShade = { value: shadeMap(new Uint8Array(1), 1) };
   return {
     ...shared,
+    shader: {
+      uniforms: { uMusselShade },
+      ground: {
+        declarations: 'uniform sampler2D uMusselShade;',
+        albedo: SHADE_GLSL,
+      },
+    },
     vegetation: shared.vegetation!.map((recipe) => ({
       ...recipe,
+      castShadow: false,
+      keep: (placement) => keepsClump(placement, bed),
       geometry: ({ name }, level) =>
         musselClump(Number(/\d+$/.exec(name)?.[0] ?? 1), level),
       material: (...source) => {
@@ -341,6 +413,26 @@ export function musselBed(): SceneModule {
         if (material) morph(material);
         return material;
       },
+      instanced: (_mesh, { matrices }) => {
+        for (const matrix of matrices) {
+          const place = new Vector3().setFromMatrixPosition(matrix);
+          if (place.y <= ON_PILES) clumps.push(place);
+        }
+      },
     })),
+    setup(context) {
+      const instance = shared.setup!(context);
+      return {
+        ...instance,
+        ready() {
+          uMusselShade.value.dispose();
+          uMusselShade.value = bedShade(clumps);
+        },
+        dispose() {
+          instance.dispose();
+          uMusselShade.value.dispose();
+        },
+      };
+    },
   };
 }

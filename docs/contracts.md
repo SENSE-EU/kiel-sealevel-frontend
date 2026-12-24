@@ -68,10 +68,12 @@ hides them; loose leaves and shells shrink away between 4.2 and 6 m. It switches
   its cards repeated one painted texture and broke up with distance. The package's own eelgrass meshes are only read for
   their height, so a new delivery can move, add or resize clumps, but changes to those meshes' shape don't show;
 - `boulders`: the stones. The package holds plain balls in one mesh (`ENV_Stones`); each is replaced by a boulder of
-  about its size on the same spot, with algae, barnacles and a soft shadow on the sand. Its top stays where it was, because
+  about its size on the same spot, with broken faces, a film of algae and a soft shadow on the sand. Its top stays where it was, because
   bladderwrack is placed there. A new delivery can move, add or resize stones;
 - `musselBed`: the mussels shared with munitions, but each `VEG_Mussel*` placement gets a clump of separate shells in
-  place of the package's mesh, so dense placements join into a bed;
+  place of the package's mesh, so dense placements join into a bed. Not every placement is drawn: from about half the
+  bed's radius outwards more and more are left out, down to a quarter of those beyond it (all on the pier's piles stay).
+  The clumps share one soft shadow on the sand;
 - `waterSurface`: the surface at 3.6 m with Snell's window, seen from below.
 
 Anchors in the S2 model: viewpoints `vp_meadow` (start), `vp_restoration`, `vp_monitor`, `vp_mussel`; hotspots

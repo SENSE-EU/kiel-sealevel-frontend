@@ -1,9 +1,11 @@
 import type { SceneDefinition } from '@/engine/underwater/definition';
 import { boulders } from './boulders';
 import { LITTER_FADE, meadow } from './meadow';
-import { MUSSEL_SWITCHES, musselBed } from './musselBed';
+import { MUSSEL_SWITCHES, musselBed, type Bed } from './musselBed';
 import { rippleGround } from './rippleGround';
 import { waterSurface } from './waterSurface';
+
+const BED: Bed = { centre: [4.5, 4.5], radius: 1.9 };
 
 export const definition: SceneDefinition = {
   // The `fjord` preset of the 3D team's S2 viewer (4 Dec 2026), and its LOOK. A starting point, still to be
@@ -74,11 +76,11 @@ export const definition: SceneDefinition = {
   modules: [
     rippleGround({
       direction: [0.906, -0.423],
-      musselBed: { centre: [4.5, 4.5], radius: 1.9 },
+      musselBed: BED,
     }),
     meadow,
     boulders,
-    musselBed,
+    () => musselBed(BED),
     waterSurface({ height: 3.6, size: 90 }),
   ],
 };

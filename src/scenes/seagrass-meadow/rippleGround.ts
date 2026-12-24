@@ -1,11 +1,12 @@
 import { Vector2, Vector3 } from 'three';
 import type { SceneModule } from '@/engine/underwater/definition';
+import type { Bed } from './musselBed';
 
 export interface RippleGroundOptions {
   /** Direction the ripple slope points, in the xz plane (crests run across the current). */
   direction: [x: number, z: number];
-  /** The packed-shell floor under the mussel clumps: centre in glTF xz and radius, metres. */
-  musselBed: { centre: [x: number, z: number]; radius: number };
+  /** The packed-shell floor under the mussel clumps. */
+  musselBed: Bed;
 }
 
 // The seabed's vertex colour carries the zones (clean sand, dark meadow floor, mussel-bed shell floor), baked

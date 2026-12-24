@@ -133,6 +133,23 @@ function createNoise(random: () => number) {
 }
 
 /**
+ * The faces broken off a boulder: the way each points (angle round the boulder, and up), and how far out it
+ * lies, as a share of the radius. Every boulder has these, turned by `TURN` (radians) from one to the next, starting from the third.
+ */
+const FACES = [
+  [5.89, 0.5, 0.824],
+  [4.49, -0.18, 0.814],
+  [4.54, -0.35, 0.742],
+  [3.01, 0.6, 0.861],
+  [4.29, 0.51, 0.857],
+  [3.66, -0.27, 0.814],
+  [3.34, 0.57, 0.823],
+  [2.92, 0.2, 0.854],
+  [4.88, 0.59, 0.873],
+] as const;
+const TURN = 2.63;
+
+/**
  * A glacial boulder on the spot, and about the size, of one of the package's stones: worn round, with a few
  * broad faces broken off its sides and cracks between them. Its top stays where it was, because seaweed grows
  * there. The colour attribute isn't a colour: it holds how hollow the surface is, the height above the sand
@@ -142,14 +159,14 @@ export function createBoulder(stone: Stone, seed: number, detail: number) {
   const random = seededRandom(seed);
   const noise = createNoise(random);
   const tint = random();
-  const cuts = Array.from({ length: 9 }, () => {
-    const angle = random() * 6.283;
-    const up = random() * 1.1 - 0.35;
-    return {
-      normal: new Vector3(Math.cos(angle), up, Math.sin(angle)).normalize(),
-      reach: 0.74 + random() * 0.2,
-    };
-  });
+  const cuts = FACES.map(([angle, up, reach]) => ({
+    normal: new Vector3(
+      Math.cos(angle + (seed - 3) * TURN),
+      up,
+      Math.sin(angle + (seed - 3) * TURN),
+    ).normalize(),
+    reach,
+  }));
   const bottom = stone.centre.y - stone.half.y;
   const sand = bottom + SUNK;
 
@@ -229,38 +246,24 @@ float rockNoise(vec3 p) {
              mix(mix(rockHash(i + vec3(0, 0, 1)), rockHash(i + vec3(1, 0, 1)), f.x), mix(rockHash(i + vec3(0, 1, 1)), rockHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }`;
 
-// Granite, bare on the steep sides; brown algal turf where light falls; barnacles in patches; silt in the
-// hollows and sand rubbed up from the sea floor.
+// Grey granite, bare on the steep sides; a soft olive film of algae where light falls; silt in the hollows
+// and sand rubbed up from the sea floor. The grain gets finer closer by, so the patches never grow into blotches.
 const ALBEDO_GLSL = /* glsl */ `
   float rHollow = vColor.r, rHeight = vColor.g, rTint = vColor.b;
   vec3 rp = vWPos + rTint * 17.0;
   vec3 rUp = inverseTransformDirection(normalize(vNormal), viewMatrix);
   float rDist = distance(vWPos, cameraPosition);
   float rNear = 1.0 - smoothstep(1.8, 6.0, rDist);
-  float rPatch = rockNoise(rp * 4.5), rMid = rockNoise(rp * 15.0);
-  float rFine = rNear > 0.0 ? mix(0.5, rockNoise(rp * 90.0), rNear) : 0.5;
-  vec3 rock = mix(vec3(0.135, 0.125, 0.11), vec3(0.18, 0.135, 0.11), step(0.55, rTint));
-  rock *= 0.62 + 0.5 * rPatch + 0.35 * (rMid - 0.5) + 0.7 * (rFine - 0.5);
-  float rTop = smoothstep(0.35, 0.85, abs(rUp.y) + 0.5 * (rPatch - 0.5) + 0.35 * (rMid - 0.5));
-  vec3 turf = mix(vec3(0.045, 0.05, 0.016), vec3(0.085, 0.07, 0.022), rMid) * (0.65 + 0.7 * rFine);
-  rock = mix(rock, turf, rTop * 0.85);
-  if (rNear > 0.0) {
-    vec3 a = abs(rUp);
-    vec2 bp = (a.y > a.x && a.y > a.z ? vWPos.xz : a.x > a.z ? vWPos.zy : vWPos.xy) * 125.0;
-    vec2 bn = floor(bp);
-    float cone = 9.0;
-    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-      vec2 c = bn + vec2(float(i), float(j));
-      if (h1(c + 5.3) > 0.55) continue;
-      cone = min(cone, length(c + 0.5 + 0.7 * (vec2(h1(c + 1.3), h1(c + 7.1)) - 0.5) - bp) / (0.34 + 0.28 * h1(c + 2.9)));
-    }
-    float colony = smoothstep(0.58, 0.8, rockNoise(rp * 6.0 + 9.0) + 0.25 * (rMid - 0.5)) * (1.0 - 0.7 * rTop) * smoothstep(0.04, 0.1, rHeight);
-    float shellK = (1.0 - smoothstep(0.75, 1.0, cone)) * colony * rNear;
-    rock = mix(rock, vec3(0.21, 0.195, 0.15) * (0.6 + 0.4 * smoothstep(0.0, 0.25, cone)) * (1.0 - 0.35 * smoothstep(0.5, 0.9, cone)) * (0.7 + 0.5 * rMid), shellK);
-  }
+  float rPatch = rockNoise(rp * 4.5), rGrain = rockNoise(rp * 19.0);
+  if (rNear > 0.0) rGrain = mix(rGrain, 0.3 * rGrain + 0.35 * rockNoise(rp * 47.0) + 0.35 * rockNoise(rp * 118.0), rNear);
+  vec3 rock = vec3(0.135, 0.125, 0.11) * (0.92 + 0.16 * rTint);
+  rock *= 0.6 + 0.5 * rPatch + mix(0.5, 0.85, rNear) * (rGrain - 0.5);
+  float rTop = smoothstep(0.3, 0.95, abs(rUp.y) + 0.45 * (rPatch - 0.5) + 0.25 * (rGrain - 0.5));
+  vec3 film = vec3(0.066, 0.062, 0.021) * (0.75 + 0.5 * rGrain);
+  rock = mix(rock, film, rTop * 0.55);
   rock *= 1.0 - 0.65 * rHollow;
-  float rSand = 1.0 - smoothstep(0.0, 0.1, rHeight + 0.09 * (rPatch - 0.5) + 0.04 * (rMid - 0.5));
-  rock = mix(rock, vec3(0.17, 0.155, 0.11) * (0.8 + 0.4 * rFine), rSand * 0.8);
+  float rSand = 1.0 - smoothstep(0.0, 0.1, rHeight + 0.09 * (rPatch - 0.5) + 0.05 * (rGrain - 0.5));
+  rock = mix(rock, vec3(0.17, 0.155, 0.11) * (0.8 + 0.4 * rGrain), rSand * 0.8);
   rock *= 0.5 + 0.5 * smoothstep(-0.02, 0.09, rHeight);   // little light where rock meets sand
   diffuseColor.rgb = rock;`;
 
