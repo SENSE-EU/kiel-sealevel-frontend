@@ -28,6 +28,7 @@ import { createEnvironment, swayOffset } from './environment';
 import { FramePacer } from './FramePacer';
 import { loadModel } from './loadModel';
 import { createPlaceholderScene } from './placeholderScene';
+import { startQuality, watchFrame } from './quality';
 import type { SceneLook } from './SceneLook';
 import { themeForSlug, type SceneTheme } from './themes';
 
@@ -92,6 +93,7 @@ export class SceneEngine {
   private readonly framePacer = new FramePacer();
   private lastFrame: number | null = null;
   private lastRender: number | null = null;
+  private quality = startQuality();
   /** Development only: every frame sees this time and a zero delta, so captures repeat exactly. */
   private readonly frozenSeconds: number | undefined;
 
@@ -236,6 +238,7 @@ export class SceneEngine {
     const cap = Math.min(
       window.devicePixelRatio,
       this.look.maxPixelRatio ?? MAX_PIXEL_RATIO,
+      this.look.qualityLevels?.[this.quality.level]?.maxPixelRatio ?? Infinity,
     );
     const budget = this.look.pixelBudget;
     return budget
@@ -503,6 +506,9 @@ export class SceneEngine {
     const delta = frozen
       ? 0
       : Math.min((time - (this.lastRender ?? time)) / 1000, MAX_FRAME_SECONDS);
+    this.watchQuality(
+      frozen || this.lastRender === null ? null : time - this.lastRender,
+    );
     this.lastRender = time;
     if (scripted)
       this.rig.moveTo(
@@ -520,6 +526,17 @@ export class SceneEngine {
     this.highlight.update(seconds);
     this.renderer.render(this.scene, this.camera);
     this.updatePins();
+  }
+
+  /** Steps down to a cheaper way of drawing the scene when frames stay slow, where the scene has one. */
+  private watchQuality(frameMs: number | null) {
+    const levels = this.look.qualityLevels;
+    if (!levels) return;
+    const before = this.quality.level;
+    this.quality = watchFrame(this.quality, frameMs, levels.length);
+    if (this.quality.level === before) return;
+    this.look.setDetail?.(levels[this.quality.level]!.detail);
+    this.resize();
   }
 
   private updateViewShift(delta: number) {
