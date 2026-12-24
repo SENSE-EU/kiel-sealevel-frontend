@@ -110,8 +110,9 @@ vec4 bladeCurve(float t, float width) {
 vec3 bladeNormal(vec3 side, float t) {
   vec3 along = normalize(vec3(bHeading.x * bLean * 2.0 * t, 1.0, bHeading.y * bLean * 2.0 * t));
   vec3 n = normalize(cross(side, along));
-  n *= sign(n.y + 1e-4);
-  return normalize(mix(n, vec3(0.0, 1.0, 0.0), 0.55));
+  // Upward, passing through straight up: a swaying blade would flash if its normal flipped over.
+  n *= clamp(n.y * 6.0, -1.0, 1.0);
+  return normalize(mix(n, vec3(0.0, 1.0, 0.0), 0.45));
 }
 
 void growBlade() {
@@ -165,13 +166,16 @@ void growBlade() {
   float morph = normal.z > 0.0 ? smoothstep(normal.z * 0.65, normal.z, far) : 0.0;
   if (morph > 0.0) c = mix(c, 0.5 * (bladeCurve(normal.x, width) + bladeCurve(normal.y, width)), morph);
 
-  // Near blades are twisted ribbons; further away they turn to face the camera.
+  // Near blades are twisted ribbons; further away they turn to face the camera, and so does one seen edge-on,
+  // where the way it turns changes over.
   vec3 up = normalize(vec3(bHeading.x * bLean, 1.0, bHeading.y * bLean));
   float twist = 6.2831 * q.x;
   vec3 own = normalize(cross(up, vec3(cos(twist), 0.15, sin(twist))));
   vec3 facing = normalize(cross(up, normalize(cameraPosition - middle)));
-  own *= sign(dot(own, facing) + 1e-4);
-  vec3 side = normalize(mix(own, facing, 0.15 + 0.85 * smoothstep(1.5, 6.0, d)));
+  float open = dot(own, facing);
+  own *= sign(open + 1e-4);
+  float turn = mix(1.0, 0.15 + 0.85 * smoothstep(1.5, 6.0, d), smoothstep(0.0, 0.5, abs(open)));
+  vec3 side = normalize(mix(own, facing, turn));
 
   bPosition = c.xyz + side * position.x * c.w;
   bNormal = bladeNormal(side, t);

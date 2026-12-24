@@ -54,6 +54,11 @@ it('blades vanish before they reach the lens', () => {
   expect(BLADE_VERTEX_GLSL).toContain('alive *= smoothstep(0.45, 1.0,');
 });
 
+it('normals never flip over in one step, which would make swaying blades flash', () => {
+  expect(BLADE_VERTEX_GLSL).toContain('n *= clamp(n.y * 6.0, -1.0, 1.0);');
+  expect(BLADE_VERTEX_GLSL).not.toContain('sign(n.y');
+});
+
 /** Looking down -z from the origin at clumps on that line. */
 function fieldInView(...z: number[]) {
   const field = createBladeField(
