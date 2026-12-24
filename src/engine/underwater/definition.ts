@@ -222,5 +222,9 @@ export interface SceneModule {
 export interface SceneDefinition {
   look: Look;
   stage: Stage;
-  modules: SceneModule[];
+  /**
+   * This definition outlives a visit, and a visit left early goes on loading into the next one. A module that
+   * keeps anything between its hooks is given as a function, called once per visit.
+   */
+  modules: (SceneModule | (() => SceneModule))[];
 }

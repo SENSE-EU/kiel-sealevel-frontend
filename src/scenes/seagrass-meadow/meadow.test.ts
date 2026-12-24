@@ -7,6 +7,7 @@ import {
   PerspectiveCamera,
   PlaneGeometry,
   Scene,
+  type DataTexture,
   type InstancedBufferGeometry,
   type Object3D,
 } from 'three';
@@ -16,7 +17,9 @@ import type {
   ModuleInstance,
   SceneModule,
 } from '@/engine/underwater/definition';
+import { modulesFor } from '@/engine/underwater/scenePackage';
 import { CAP } from './detail';
+import { definition } from './index';
 import { meadow } from './meadow';
 
 let reducedMotion = false;
@@ -75,6 +78,10 @@ function drawn(scene: Object3D, prefix = 'BLADES') {
   });
   return { clumps, triangles };
 }
+
+/** The map that shades the sea floor under the grass. */
+const density = (module: SceneModule) =>
+  module.shader!.uniforms!.uMeadowDensity!.value as DataTexture;
 
 const patch = (count: number): [number, number][] =>
   Array.from({ length: count }, (_, i) => [
@@ -176,36 +183,49 @@ it('opens without vegetation', () => {
   expect(drawn(scene).clumps).toBe(0);
 });
 
-it('can be left and reopened, and frees what it made', () => {
+it('frees what it made', () => {
   const module = meadow();
+  const { scene, instance } = open(module);
+  plant(module, 'VEG_EelgrassCard_01', patch(50));
+  instance.ready!();
+  instance.update!(0, 0);
+  const freed: string[] = [];
+  const made: string[] = [];
+  scene.traverse((object) => {
+    const mesh = object as Mesh;
+    if (!mesh.isMesh) return;
+    made.push(mesh.name);
+    mesh.geometry.addEventListener('dispose', () => freed.push(mesh.name));
+  });
+  const onDispose = vi.fn();
+  density(module).addEventListener('dispose', onDispose);
+  (instance as ModuleInstance).dispose();
+  expect(made.length).toBeGreaterThan(0);
+  expect(freed).toEqual(made);
+  expect(onDispose).toHaveBeenCalledOnce();
+  expect(scene.children).toHaveLength(0);
+});
+
+it('a visit left while it was loading does not touch the next one', () => {
   const visit = () => {
-    const { scene, instance } = open(module);
+    const module = modulesFor(definition).find(
+      ({ name }) => name === 'meadow',
+    )!;
+    return { module, ...open(module) };
+  };
+  const left = visit();
+  const next = visit();
+  for (const { module, instance } of [left, next]) {
     plant(module, 'VEG_EelgrassCard_01', patch(50));
     instance.ready!();
-    instance.update!(0, 0);
-    const freed: string[] = [];
-    const made: string[] = [];
-    scene.traverse((object) => {
-      const mesh = object as Mesh;
-      if (!mesh.isMesh) return;
-      made.push(mesh.name);
-      mesh.geometry.addEventListener('dispose', () => freed.push(mesh.name));
-    });
-    const density = module.shader!.uniforms!.uMeadowDensity!.value as {
-      addEventListener(type: 'dispose', listener: () => void): void;
-    };
-    const onDispose = vi.fn();
-    density.addEventListener('dispose', onDispose);
-    const result = drawn(scene);
-    (instance as ModuleInstance).dispose();
-    expect(freed).toEqual(made);
-    expect(onDispose).toHaveBeenCalledOnce();
-    expect(scene.children).toHaveLength(0);
-    return result;
-  };
-  const first = visit();
-  expect(first.clumps).toBe(50);
-  expect(visit()).toEqual(first);
+  }
+  next.instance.update!(0, 0);
+  expect(drawn(next.scene).clumps).toBe(50);
+
+  const shade = density(next.module);
+  (left.instance as ModuleInstance).dispose();
+  expect(density(next.module)).toBe(shade);
+  expect(shade.image.width).toBeGreaterThan(1);
 });
 
 it('is nearly still with reduced motion', () => {

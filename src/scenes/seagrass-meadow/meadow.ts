@@ -102,15 +102,15 @@ const litter: VegetationRecipe = {
 /**
  * The seagrass meadow. It takes the 3D team's clump positions and heights and draws its own blades there (see
  * `blades.ts`), shades the sea floor under them, and each frame picks as much detail as fits what the rest of
- * the scene leaves of the triangle cap.
+ * the scene leaves of the triangle cap. Made afresh for every visit, because it keeps the clumps it is given.
  */
 export function meadow(): SceneModule {
-  let wild: number[] = [];
-  let planted: number[] = [];
+  const wild: number[] = [];
+  const planted: number[] = [];
   const uMeadowDensity = { value: texture(new Uint8Array(1), 1) };
 
   const plantInto =
-    (target: () => number[], factor: number): VegetationRecipe['plant'] =>
+    (target: number[], factor: number): VegetationRecipe['plant'] =>
     ({ prototype, matrices }) => {
       prototype.geometry.computeBoundingBox();
       const height = prototype.geometry.boundingBox!.max.y * factor;
@@ -119,7 +119,7 @@ export function meadow(): SceneModule {
       for (const matrix of matrices) {
         position.setFromMatrixPosition(matrix);
         scale.setFromMatrixScale(matrix);
-        target().push(...position.toArray(), height * scale.y);
+        target.push(...position.toArray(), height * scale.y);
       }
     };
 
@@ -134,12 +134,10 @@ export function meadow(): SceneModule {
     },
     vegetation: [
       litter,
-      { match: /^VEG_EelgrassShoot/, plant: plantInto(() => planted, 1) },
-      { match: /^VEG_Eelgrass/, plant: plantInto(() => wild, HEIGHT) },
+      { match: /^VEG_EelgrassShoot/, plant: plantInto(planted, 1) },
+      { match: /^VEG_Eelgrass/, plant: plantInto(wild, HEIGHT) },
     ],
     setup(context) {
-      wild = [];
-      planted = [];
       const { camera, phone, renderer, scene, root } = context;
       const device = phone ? 'phone' : 'desktop';
       const reducedMotion = window.matchMedia(
@@ -221,7 +219,6 @@ export function meadow(): SceneModule {
         dispose() {
           for (const item of owned) item.dispose();
           uMeadowDensity.value.dispose();
-          uMeadowDensity.value = texture(new Uint8Array(1), 1);
         },
       };
     },

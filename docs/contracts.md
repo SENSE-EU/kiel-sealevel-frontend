@@ -36,7 +36,8 @@ which optional behaviour it has is its **scene definition**, `src/scenes/<slug>/
 - the **scene modules** it switches on, such as the sea-floor shader, the plume, the survey AUV, fish and mussels. A
   module adds GLSL at the named hook points of the shared water shader (`ShaderHooks` in
   `src/engine/underwater/definition.ts`) and contributes vegetation recipes and lifecycle code, and a scene's shaders
-  only contain the modules it uses.
+  only contain the modules it uses. A module that keeps anything between its hooks is listed as a function, called once
+  per visit, because a visit left early goes on loading into the next one.
 
 The shared runtime in `src/engine/underwater/` (`water.ts`, `vegetation.ts`, `scenePackage.ts`) holds what every
 scene has: fog, caustics, light shafts, marine snow, chapters, instanced vegetation and close-up packs.
@@ -123,6 +124,9 @@ That limit is per file. What is drawn in one frame, the whole scene together, st
 with `npm run triangles -- --scene seagrass-meadow --device desktop` (and `phone`), which goes over every viewpoint and
 hotspot with the full drag and zoom range, and checks that plants changing detail level can't be seen. Run it after
 changing the scene's package, plants or detail levels.
+
+On desktop the first frame also draws the shadows, about 17k triangles more in the seagrass meadow. The meadow doesn't
+allow for them, so leave that much room.
 
 A scene can also list cheaper settings for phones that can't keep up (`phoneQuality` in its stage). The engine steps down
 when frames stay slower than 25 a second, and never back up during a visit.

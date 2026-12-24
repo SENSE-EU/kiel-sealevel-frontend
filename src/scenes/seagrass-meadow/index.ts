@@ -82,7 +82,7 @@ export const definition: SceneDefinition = {
       direction: [0.906, -0.423],
       musselBed: { centre: [4.5, 4.5], radius: 1.9 },
     }),
-    meadow(),
+    meadow,
     mussels(),
     waterSurface({ height: 3.6, size: 90 }),
   ],

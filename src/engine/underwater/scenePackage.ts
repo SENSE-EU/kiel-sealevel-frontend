@@ -22,6 +22,7 @@ import type {
   ModuleContext,
   ModuleInstance,
   SceneDefinition,
+  SceneModule,
 } from './definition';
 import { createVegetation, type VegetationData } from './vegetation';
 import { createUniforms, createWater, WATER_GLSL, waterize } from './water';
@@ -113,6 +114,12 @@ export function runModules(instances: readonly ModuleInstance[]) {
   };
 }
 
+/** The modules of one visit to a scene: those that keep state are made afresh. */
+export const modulesFor = (definition: SceneDefinition): SceneModule[] =>
+  definition.modules.map((module) =>
+    typeof module === 'function' ? module() : module,
+  );
+
 export async function loadScenePackage(
   pkg: ScenePackage,
   definition: SceneDefinition,
@@ -125,6 +132,7 @@ export async function loadScenePackage(
 ): Promise<LoadedPackage> {
   const phone = isPhoneTier();
   const { look: waterLook, stage } = definition;
+  const sceneModules = modulesFor(definition);
   const uniforms = createUniforms(waterLook, stage);
   const {
     loadAsync,
@@ -197,10 +205,10 @@ export async function loadScenePackage(
     findObject,
     assignChapter,
     waterize: (material, options) =>
-      waterize(material, uniforms, options, definition.modules),
+      waterize(material, uniforms, options, sceneModules),
   };
   const modules = runModules(
-    definition.modules.flatMap((module) => module.setup?.(context) ?? []),
+    sceneModules.flatMap((module) => module.setup?.(context) ?? []),
   );
 
   // The chapter-2 sea floor shares chapter 1's materials: patch each material once.
@@ -285,7 +293,7 @@ export async function loadScenePackage(
         vegetation[0].scene,
         vegetation[1],
         context,
-        definition.modules.flatMap((module) => module.vegetation ?? []),
+        sceneModules.flatMap((module) => module.vegetation ?? []),
         stage.vegetation,
       )
     : null;

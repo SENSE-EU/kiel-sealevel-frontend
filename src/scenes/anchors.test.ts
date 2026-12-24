@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { mockSource } from '@/content/mock/mockSource';
+import { modulesFor } from '@/engine/underwater/scenePackage';
 import { findScenePackage, registeredSlugs } from './registry';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -44,9 +45,7 @@ it("every mock anchor exists in the package's base GLB", async () => {
 
 it('program cache keys differ between scenes', async () => {
   const keys = async (slug: string) =>
-    (
-      await (await findScenePackage(slug).catch(() => null))?.definition()
-    )?.modules
+    modulesFor(await (await findScenePackage(slug))!.definition())
       .map((module) => module.name)
       .join(',');
   vi.stubGlobal(
