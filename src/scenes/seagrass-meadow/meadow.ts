@@ -1,11 +1,7 @@
 import {
-  ClampToEdgeWrapping,
-  DataTexture,
   Frustum,
-  LinearFilter,
   MathUtils,
   Matrix4,
-  RedFormat,
   Vector3,
   type Mesh,
   type MeshStandardMaterial,
@@ -22,6 +18,7 @@ import {
   createBladeMaterial,
   type BladeField,
 } from './blades';
+import { shadeMap } from './shadeMap';
 import { CAP, MEADOW, nextScale, PLANTED } from './detail';
 
 /** The grass stands at 90% of the height of the clumps the 3D team placed. */
@@ -41,7 +38,7 @@ const FLOOR_GLSL = /* glsl */ `{
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02, 0.035, 0.012), mix(0.9, 0.66, far) * smoothstep(0.05, 0.55, grass));
 }`;
 
-function densityMap(clumps: readonly number[]): DataTexture {
+function densityMap(clumps: readonly number[]) {
   const { cells, metres, reach, weight, falloff } = FLOOR;
   const density = new Float32Array(cells * cells);
   for (let i = 0; i < clumps.length; i += CLUMP_STRIDE) {
@@ -56,23 +53,10 @@ function densityMap(clumps: readonly number[]): DataTexture {
         density[cz * cells + cx]! += weight * Math.exp(-squared / falloff);
       }
   }
-  return texture(
+  return shadeMap(
     Uint8Array.from(density, (value) => Math.min(255, value * 255)),
     cells,
   );
-}
-
-function texture(data: Uint8Array, size: number) {
-  const map = new DataTexture(
-    data as Uint8Array<ArrayBuffer>,
-    size,
-    size,
-    RedFormat,
-  );
-  map.minFilter = map.magFilter = LinearFilter;
-  map.wrapS = map.wrapT = ClampToEdgeWrapping;
-  map.needsUpdate = true;
-  return map;
 }
 
 /** Loose leaves and shells keep their own material, and shrink away with distance instead of vanishing. */
@@ -107,7 +91,7 @@ const litter: VegetationRecipe = {
 export function meadow(): SceneModule {
   const wild: number[] = [];
   const planted: number[] = [];
-  const uMeadowDensity = { value: texture(new Uint8Array(1), 1) };
+  const uMeadowDensity = { value: shadeMap(new Uint8Array(1), 1) };
 
   const plantInto =
     (target: number[], factor: number): VegetationRecipe['plant'] =>

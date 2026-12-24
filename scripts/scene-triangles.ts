@@ -271,7 +271,8 @@ const switches = (page: Page, all: Stop[]) =>
           });
         settle();
 
-        // Simplified plants change over one at a time: the nearest at each level, on the level before.
+        // Simplified plants change over one at a time: the nearest at each level, on the level before. Those
+        // already turning into the level after it are left out, as with the blades.
         let worst = { plants: 1, share: 0, what: '' };
         for (const mesh of simplified) {
           const { cell, level } = mesh.userData.simplified as {
@@ -295,6 +296,10 @@ const switches = (page: Page, all: Stop[]) =>
           let nearest = 0;
           for (let i = 1; i < mesh.count; i++)
             if (distance(i) < distance(nearest)) nearest = i;
+          const { turnsFrom = Infinity } = mesh.geometry.userData as {
+            turnsFrom?: number;
+          };
+          if (distance(nearest) > turnsFrom) continue;
           const last = mesh.count - 1;
           const swap = (a: number, b: number) => {
             const kept = array.slice(a * 16, a * 16 + 16);

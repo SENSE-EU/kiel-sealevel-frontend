@@ -57,7 +57,7 @@ The S2 seagrass meadow (`seagrass-meadow`, version of 4 Dec 2026) is one site, 3
 package is the base pack (`seabed_scene.glb`: seabed, stones, pier, monitoring station, planting frames, anchors) and
 the vegetation (`vegetation.glb`, `vegetation_instances.json`), with no close-up packs. Its definition
 (`src/scenes/seagrass-meadow/`) uses the `fjord` look and batches vegetation per 4 m cell. Mussels and bladderwrack
-change to simplified copies with distance, made in the browser after the scene shows, and stay in view until the water
+change to simpler copies with distance, made in the browser after the scene shows, and stay in view until the water
 hides them; loose leaves and shells shrink away between 4.2 and 6 m. It switches on these modules:
 
 - `rippleGround`: wave ripples on clean sand, grain, detritus, and the packed-shell floor of the mussel bed (its
@@ -67,7 +67,11 @@ hides them; loose leaves and shells shrink away between 4.2 and 6 m. It switches
   planting frames (`VEG_EelgrassShoot*`) get fewer, narrower blades. This departs from the reference viewer on purpose:
   its cards repeated one painted texture and broke up with distance. The package's own eelgrass meshes are only read for
   their height, so a new delivery can move, add or resize clumps, but changes to those meshes' shape don't show;
-- `mussels` (shared with munitions): the mussel shell textures;
+- `boulders`: the stones. The package holds plain balls in one mesh (`ENV_Stones`); each is replaced by a boulder of
+  about its size on the same spot, with algae, barnacles and a soft shadow on the sand. Its top stays where it was, because
+  bladderwrack is placed there. A new delivery can move, add or resize stones;
+- `musselBed`: the mussels shared with munitions, but each `VEG_Mussel*` placement gets a clump of separate shells in
+  place of the package's mesh, so dense placements join into a bed;
 - `waterSurface`: the surface at 3.6 m with Snell's window, seen from below.
 
 Anchors in the S2 model: viewpoints `vp_meadow` (start), `vp_restoration`, `vp_monitor`, `vp_mussel`; hotspots
@@ -125,8 +129,8 @@ with `npm run triangles -- --scene seagrass-meadow --device desktop` (and `phone
 hotspot with the full drag and zoom range, and checks that plants changing detail level can't be seen. Run it after
 changing the scene's package, plants or detail levels.
 
-On desktop the first frame also draws the shadows, about 17k triangles more in the seagrass meadow. The meadow doesn't
-allow for them, so leave that much room.
+On desktop the first frame also draws the shadows, with every plant still at full detail, so that single frame can go over.
+The check doesn't cover it.
 
 A scene can also list cheaper settings for phones that can't keep up (`phoneQuality` in its stage). The engine steps down
 when frames stay slower than 25 a second, and never back up during a visit.

@@ -1,6 +1,7 @@
 import type { SceneDefinition } from '@/engine/underwater/definition';
-import { mussels } from '@/engine/underwater/modules/mussels';
+import { boulders } from './boulders';
 import { LITTER_FADE, meadow } from './meadow';
+import { MUSSEL_SWITCHES, musselBed } from './musselBed';
 import { rippleGround } from './rippleGround';
 import { waterSurface } from './waterSurface';
 
@@ -59,14 +60,7 @@ export const definition: SceneDefinition = {
       lod: [[/^VEG_(Shell|EelgrassLitter)/, LITTER_FADE[1]]],
       // Simplified, these can stay in view until the water hides them.
       simplify: [
-        [
-          /^VEG_Mussel/,
-          [
-            { from: 1.5, ratio: 0.6 },
-            { from: 3.5, ratio: 0.35 },
-            { from: 7, ratio: 0.2 },
-          ],
-        ],
+        [/^VEG_Mussel/, MUSSEL_SWITCHES.map((from) => ({ from }))],
         [
           /^VEG_Bladderwrack/,
           [
@@ -83,7 +77,8 @@ export const definition: SceneDefinition = {
       musselBed: { centre: [4.5, 4.5], radius: 1.9 },
     }),
     meadow,
-    mussels(),
+    boulders,
+    musselBed,
     waterSurface({ height: 3.6, size: 90 }),
   ],
 };
