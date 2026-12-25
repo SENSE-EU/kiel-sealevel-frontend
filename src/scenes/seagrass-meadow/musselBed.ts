@@ -4,12 +4,18 @@ import {
   MathUtils,
   Matrix4,
   Vector3,
-  type Material,
 } from 'three';
 import type { SceneModule } from '@/engine/underwater/definition';
+import { morph, TURNS } from '@/engine/underwater/modules/morph';
 import { mussels } from '@/engine/underwater/modules/mussels';
+import {
+  CLOSE,
+  SHELL,
+  shellColour,
+  type Ring,
+} from '@/engine/underwater/modules/musselShell';
+import { shadeMap } from '@/engine/underwater/modules/shadeMap';
 import { seededRandom } from '@/engine/underwater/random';
-import { shadeMap } from './shadeMap';
 
 /** Mussels in one clump, and how far from its centre they sit (m, before the placement's scale). */
 const SHELLS = 17;
@@ -20,15 +26,6 @@ const LENGTH = [0.034, 0.052] as const;
 /** Where each next level of a clump starts, metres from the camera. */
 export const MUSSEL_SWITCHES = [0.9, 2.3, 4.2];
 
-/** The share of the way to a switch at which a clump starts turning into the next level. */
-const TURNS = 0.65;
-
-/** A cross-section: half height and half thickness, as shares of the length, `at` a share of the length. */
-interface Ring {
-  at: number;
-  height: number;
-  thickness: number;
-}
 interface Level {
   /** From the pointed beak past the fattest part to the broad rounded end. */
   rings: Ring[];
@@ -40,11 +37,6 @@ interface Level {
    */
   into: { row: number; toNext: number }[];
 }
-const CLOSE: Ring[] = [
-  { at: 0.22, height: 0.15, thickness: 0.15 },
-  { at: 0.58, height: 0.26, thickness: 0.2 },
-  { at: 0.88, height: 0.21, thickness: 0.12 },
-];
 const MIDDLE: Ring[] = [
   { at: 0.45, height: 0.24, thickness: 0.2 },
   { at: 0.86, height: 0.22, thickness: 0.13 },
@@ -79,16 +71,6 @@ const LEVELS: Level[] = [
   },
   { rings: FAR, every: 2, into: [] },
 ];
-
-/** Linear colours: blue-black shells, some brown young ones, a worn beak and a pale growing edge. */
-const SHELL = [
-  [0.036, 0.045, 0.08],
-  [0.026, 0.032, 0.055],
-  [0.05, 0.052, 0.075],
-  [0.085, 0.06, 0.033],
-] as const;
-const BEAK = [0.2, 0.18, 0.18] as const;
-const EDGE = [0.2, 0.17, 0.11] as const;
 
 /**
  * One mussel, beak at the origin and growing up +y: two valves that meet in a sharp seam. Each valve is a beak,
@@ -186,15 +168,7 @@ function shells(seed: number, { rings, every }: Level): number[][] {
       // Little light gets down between the shells.
       const shade =
         light * (0.3 + 0.7 * Math.min(1, Math.max(0, height / 0.03)));
-      const beak = Math.max(0, 1 - along / 0.25) * 0.5;
-      const edge = Math.max(seam * 0.35, along > 0.95 ? 1 : 0) * along;
-      for (const c of [0, 1, 2])
-        vertices.push(
-          shade *
-            (tint[c]! * (1 - beak) * (1 - edge) +
-              BEAK[c]! * beak * (1 - edge) +
-              EDGE[c]! * edge),
-        );
+      vertices.push(...shellColour(tint, shade, along, seam));
     }
     return vertices;
   });
@@ -284,48 +258,6 @@ export function musselClump(seed: number, level: number): BufferGeometry {
   return geometry;
 }
 
-/** Turns each clump into its next level over the last third of the way there. */
-function morph(material: Material) {
-  const water = material.onBeforeCompile;
-  material.onBeforeCompile = (shader, renderer) => {
-    water.call(material, shader, renderer);
-    for (const [chunk, code] of [
-      [
-        'void main() {',
-        `attribute vec3 nextPosition, nextNormal, nextUv, nextColour;
-        void main() {
-          float turned = nextUv.z > 0.0 ? smoothstep(nextUv.z * ${TURNS}, nextUv.z, distance(cameraPosition, instanceMatrix[3].xyz)) : 0.0;`,
-      ],
-      [
-        '#include <uv_vertex>',
-        `#include <uv_vertex>
-        vMapUv = vNormalMapUv = mix(uv, nextUv.xy, turned);`,
-      ],
-      [
-        '#include <color_vertex>',
-        `#include <color_vertex>
-        vColor.rgb = mix(color.rgb, nextColour, turned);`,
-      ],
-      [
-        '#include <beginnormal_vertex>',
-        `#include <beginnormal_vertex>
-        objectNormal = mix(objectNormal, nextNormal, turned);`,
-      ],
-      [
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        transformed = mix(transformed, nextPosition, turned);`,
-      ],
-    ] as const) {
-      if (!shader.vertexShader.includes(chunk))
-        console.warn(`[scene] Mussels: ${chunk} was not found`);
-      shader.vertexShader = shader.vertexShader.replace(chunk, code);
-    }
-  };
-  const waterKey = material.customProgramCacheKey;
-  material.customProgramCacheKey = () => `${waterKey.call(material)}|morph`;
-}
-
 /** Where the bed is: its centre in glTF xz and its radius, metres. */
 export interface Bed {
   centre: readonly [x: number, z: number];
@@ -410,7 +342,7 @@ export function musselBed(bed: Bed): SceneModule {
         musselClump(Number(/\d+$/.exec(name)?.[0] ?? 1), level),
       material: (...source) => {
         const material = recipe.material!(...source);
-        if (material) morph(material);
+        if (material) morph(material, { textured: true });
         return material;
       },
       instanced: (_mesh, { matrices }) => {

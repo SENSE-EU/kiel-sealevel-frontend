@@ -2,6 +2,7 @@ import {
   AgXToneMapping,
   Box3,
   Group,
+  Matrix4,
   MeshStandardMaterial,
   NeutralToneMapping,
   NoToneMapping,
@@ -83,6 +84,20 @@ export function runModules(instances: readonly ModuleInstance[]) {
     },
     prepare(pack: Object3D, kind: 'pack' | 'detail' = 'pack') {
       for (const instance of instances) instance.prepare?.(pack, kind);
+    },
+    /** Lets the modules move the plants (`VEG_*`) that stand on something they rebuilt. */
+    settle({ instances: placements }: VegetationData) {
+      const settlers = instances.filter(({ settle }) => settle);
+      if (!settlers.length) return;
+      const matrix = new Matrix4();
+      for (const [name, matrices] of Object.entries(placements)) {
+        if (!name.startsWith('VEG_')) continue;
+        for (let i = 0; i < matrices.length; i += 16) {
+          matrix.fromArray(matrices, i);
+          for (const settler of settlers) settler.settle!(matrix);
+          matrix.toArray(matrices, i);
+        }
+      }
     },
     ready() {
       for (const instance of instances) instance.ready?.();
@@ -288,6 +303,7 @@ export async function loadScenePackage(
       : null,
   ]);
 
+  if (vegetation) modules.settle(vegetation[1]);
   const plants = vegetation
     ? createVegetation(
         vegetation[0].scene,

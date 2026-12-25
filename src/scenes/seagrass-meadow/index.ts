@@ -1,5 +1,5 @@
 import type { SceneDefinition } from '@/engine/underwater/definition';
-import { boulders } from './boulders';
+import { boulders } from '@/engine/underwater/modules/boulders';
 import { LITTER_FADE, meadow } from './meadow';
 import { MUSSEL_SWITCHES, musselBed, type Bed } from './musselBed';
 import { rippleGround } from './rippleGround';

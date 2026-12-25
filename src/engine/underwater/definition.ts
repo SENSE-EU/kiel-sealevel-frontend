@@ -18,6 +18,8 @@ import type { Overlay } from './effects';
 import type { VegetationData } from './vegetation';
 import type { WaterizeOptions, WaterUniforms } from './water';
 
+export type { WaterizeOptions };
+
 /** The materials the water code can patch: the two of three.js that share its lighting hooks. */
 export type WaterMaterial = MeshStandardMaterial | MeshLambertMaterial;
 
@@ -207,6 +209,11 @@ export interface ModuleInstance {
    * ones afterwards.
    */
   prepare?(pack: Object3D, kind?: 'pack' | 'detail'): void;
+  /**
+   * Runs for every plant and mussel once the packs are in, before they are drawn: moves one (a world matrix)
+   * that stands on something the module rebuilt onto its new surface.
+   */
+  settle?(placement: Matrix4): void;
   /** Runs once, after every pack and the vegetation are in. */
   ready?(): void;
   /** Draw with this share (0-1) of the usual detail, because the device can't keep up. */
