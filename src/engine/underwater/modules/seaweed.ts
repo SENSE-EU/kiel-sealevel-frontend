@@ -15,11 +15,24 @@ export interface SeaweedOptions {
   roughness: number;
   /** How much of the sun shines through a blade seen from its shaded side, 0-1. */
   through: number;
-  /** GLSL that may change `diffuseColor` and `normal`; `vLeaf` is how far along (x) and across (y, 0-1). */
+  /**
+   * GLSL that may change `diffuseColor` and `normal`, which `leafRelief(normal, slope)` tilts; `vLeaf` is how
+   * far along (x) and across (y, 0-1).
+   */
   detail?: { name: string; code: string };
   /** GLSL that may move `transformed`; `along` is how far up the plant the vertex is. */
   bend?: { name: string; code: string };
 }
+
+/** Tilts the normal by a relief on the blade: `slope` is its rise (m) per unit of `vLeaf`. */
+const RELIEF_GLSL = /* glsl */ `
+vec3 leafRelief(vec3 n, vec2 slope) {
+  vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+  vec3 rx = cross(sy, n), ry = cross(n, sx);
+  float area = dot(sx, rx);
+  vec2 rise = vec2(dot(slope, dFdx(vLeaf)), dot(slope, dFdy(vLeaf)));
+  return normalize(abs(area) * n - sign(area) * (rise.x * rx + rise.y * ry));
+}`;
 
 /**
  * The material of the plants made from patches: glossy, lit through from behind the way thin blades are, and
@@ -61,7 +74,8 @@ export function seaweed(
       shader.fragmentShader = editShader(shader.fragmentShader, [
         [
           'void main() {',
-          'varying vec2 vLeaf; uniform float uThrough; void main() {',
+          `varying vec2 vLeaf; uniform float uThrough; ${detail ? RELIEF_GLSL : ''}
+void main() {`,
         ],
         ...(detail
           ? [

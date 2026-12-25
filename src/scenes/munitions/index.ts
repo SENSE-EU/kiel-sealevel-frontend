@@ -1,12 +1,23 @@
 import type { SceneDefinition } from '@/engine/underwater/definition';
-import { mussels } from '@/engine/underwater/modules/mussels';
+import {
+  bushes,
+  LEAF_SWITCHES,
+  RED_BUSH_SWITCHES,
+  TWIG_SWITCHES,
+  WRACK_SWITCHES,
+} from './bushes';
 import { casing } from './casing';
 import { fish } from './fish';
+import { kelp, KELP_SWITCHES } from './kelp';
+import { MUSSEL_SWITCHES, singleMussels } from './mussels';
 import { pileShells } from './pileShells';
 import { plume } from './plume';
 import { shellFuzz } from './shellFuzz';
 import { survey } from './survey';
 import { fuzzTurfVegetation, turfGround } from './turfGround';
+
+const simpler = (switches: readonly number[]) =>
+  switches.map((from) => ({ from }));
 
 export const definition: SceneDefinition = {
   // The `baltic` preset of the 3D team's S1 viewer (25 Nov 2026), and its LOOK.
@@ -53,6 +64,16 @@ export const definition: SceneDefinition = {
       ['hs_corrosion', 0.8],
       ['hs_lifting', 1.45],
     ],
+    vegetation: {
+      simplify: [
+        [/^VEG_Mussel/, simpler(MUSSEL_SWITCHES)],
+        [/^VEG_SugarKelp/, simpler(KELP_SWITCHES)],
+        [/^VEG_MunBush/, simpler(TWIG_SWITCHES)],
+        [/^VEG_RedBush/, simpler(RED_BUSH_SWITCHES)],
+        [/^VEG_RedAlgae/, simpler(LEAF_SWITCHES)],
+        [/^VEG_Bladderwrack/, simpler(WRACK_SWITCHES)],
+      ],
+    },
     ground: /^ENV_(Seabed(_c\d)?|PileMound)$/,
   },
   modules: [
@@ -92,7 +113,8 @@ export const definition: SceneDefinition = {
       },
     }),
     fish,
-    mussels({ plumeK: 2.4 }),
+    () => singleMussels({ plumeK: 2.4 }),
+    { name: 'seaweeds', vegetation: [kelp, ...bushes] },
     fuzzTurfVegetation,
   ],
 };

@@ -326,12 +326,9 @@ export const turfGround: SceneModule = {
   },
 };
 
-/** Thin cards and branches skip the shadow pass. */
-const RED_BUSH = /^VEG_RedBush/;
-
 /**
  * The hydroid turf and algal turf cards on the props (`VEG_Fuzz`, `VEG_Turf`) are alpha-tested strands drawn
- * into canvases at load, so there are no image files; the red bushes cast no shadow.
+ * into canvases at load, so there are no image files. Thin cards skip the shadow pass.
  */
 export const fuzzTurfVegetation: SceneModule = {
   name: 'fuzz-turf-vegetation',
@@ -353,7 +350,6 @@ export const fuzzTurfVegetation: SceneModule = {
         return material;
       },
     },
-    { match: RED_BUSH, castShadow: false },
   ],
   setup() {
     return { dispose: () => textures.dispose() };
