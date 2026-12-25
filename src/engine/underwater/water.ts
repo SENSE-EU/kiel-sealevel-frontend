@@ -223,8 +223,6 @@ export interface WaterizeOptions {
   sway?: number;
   /** The sea floor: the scene's ground hooks apply (see `Stage.ground`). */
   sand?: boolean;
-  /** The primitive provides a scalar `_SUN_OCCLUSION` vertex mask. */
-  sunOcclusion?: boolean;
 }
 
 /**
@@ -237,12 +235,8 @@ export function waterize(
   options: WaterizeOptions = {},
   modules: readonly SceneModule[] = [],
 ) {
-  const { sway = 0, sand = false, sunOcclusion = false } = options;
+  const { sway = 0, sand = false } = options;
   const uSway = { value: sway };
-  const occlusionVarying = sunOcclusion ? 'varying float vSunOcclusion;' : '';
-  const sunVisibility = sunOcclusion
-    ? ' * (1.0 - clamp(vSunOcclusion, 0.0, 1.0))'
-    : '';
   const hooks = modules.flatMap((module) => module.shader ?? []);
   const joined = (pick: (hooks: ShaderHooks) => string | undefined) =>
     hooks
@@ -281,8 +275,6 @@ export function waterize(
       .replace(
         '#include <common>',
         `#include <common>\nvarying vec3 vWPos;\nuniform float uTime, uSway;
-        ${occlusionVarying}
-        ${sunOcclusion ? 'attribute float _sun_occlusion;' : ''}
         ${perMaterialGlsl}
         ${joined((h) => h.vertexDeclarations)}`,
       )
@@ -307,21 +299,19 @@ export function waterize(
         #ifdef USE_INSTANCING
           wp4 = instanceMatrix * wp4;
         #endif
-        vWPos = (modelMatrix * wp4).xyz;
-        ${sunOcclusion ? 'vSunOcclusion = _sun_occlusion;' : ''}`,
+        vWPos = (modelMatrix * wp4).xyz;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>\nvarying vec3 vWPos;\n${WATER_GLSL}
-        ${occlusionVarying}
         ${perMaterialGlsl}
         ${joined((h) => h.declarations)}
         ${sand ? joined((h) => h.ground?.declarations) : ''}`,
       )
       .replace(
         '#include <lights_fragment_begin>',
-        `vec3 waterSunlight = causticLight(vWPos)${sunVisibility};\n${LIGHTS_WITH_CAUSTICS}`,
+        `vec3 waterSunlight = causticLight(vWPos);\n${LIGHTS_WITH_CAUSTICS}`,
       );
     if (albedo)
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -340,8 +330,7 @@ export function waterize(
   };
   const programKey = sway > 0 ? 'water-sway' : sand ? 'water-sand' : 'water';
   const moduleKey = modules.map((module) => module.name).join(',');
-  material.customProgramCacheKey = () =>
-    `${sunOcclusion ? `${programKey}-sun-occlusion` : programKey}|${moduleKey}`;
+  material.customProgramCacheKey = () => `${programKey}|${moduleKey}`;
   material.needsUpdate = true;
 }
 

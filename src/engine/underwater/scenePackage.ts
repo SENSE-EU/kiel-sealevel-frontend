@@ -228,10 +228,6 @@ export async function loadScenePackage(
 
   // The chapter-2 sea floor shares chapter 1's materials: patch each material once.
   const waterized = new WeakSet<MeshStandardMaterial>();
-  const occludedMaterials = new WeakMap<
-    MeshStandardMaterial,
-    MeshStandardMaterial
-  >();
   /** Water, shadows and chapters for a freshly loaded pack. */
   function prepare(pack: Object3D) {
     pack.traverse((object) => {
@@ -239,26 +235,14 @@ export async function loadScenePackage(
       if (!mesh.isMesh) return;
       mesh.receiveShadow = true;
       mesh.castShadow = !mesh.name.startsWith('ENV_');
-      let material = mesh.material as MeshStandardMaterial;
-      const sunOcclusion =
-        mesh.geometry.getAttribute('_sun_occlusion')?.itemSize === 1;
-      if (sunOcclusion) {
-        // A glTF material can be shared by primitives with and without the mask.
-        let variant = occludedMaterials.get(material);
-        if (!variant) {
-          variant = material.clone();
-          occludedMaterials.set(material, variant);
-        }
-        material = variant;
-        mesh.material = material;
-      }
+      const material = mesh.material as MeshStandardMaterial;
       for (const key of TEXTURE_KEYS)
         if (material[key]) material[key].anisotropy = maxAnisotropy;
       // The sea floor: the seabed chunks and the pile's sand mound, sharing one material.
       const sand = stage.ground.test(mesh.name);
       if (!waterized.has(material)) {
         waterized.add(material);
-        context.waterize(material, { sand, sunOcclusion });
+        context.waterize(material, { sand });
       }
     });
     modules.prepare(pack);

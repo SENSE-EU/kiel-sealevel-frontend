@@ -113,11 +113,9 @@ hold a multi-file scene.
 The built-in scenes (`src/engine/placeholderScene.ts`) use `vp_1` to `vp_4` for viewpoints and `hs_1` to `hs_6` for
 hotspots. The landing page shows a still (`public/hero/`), not a live scene.
 
-Underwater GLB primitives can carry a scalar `_SUN_OCCLUSION` vertex attribute. Use `0` on exposed surfaces,
-`1` where geometry blocks sunlight, and intermediate values at the transition. Bake or paint the mask on the
-base or chapter mesh. It attenuates direct sunlight, including animated caustics, with or without live shadows.
-Indirect lighting still uses the material's ambient occlusion map. Close-up packs keep the mask on the base geometry.
-Bake sunlight occlusion on receiving meshes too. The mine chapter seabed carries the shadow cast by the mine above it.
+Where geometry keeps the sunlight out, as under the mine and on the seabed below it, bake it into the ordinary vertex
+colours (`COLOR_0`, white where the surface is open) of the base or chapter mesh. three.js applies them itself, with or
+without live shadows, and close-up packs keep them. They dim the indirect light too, so stop at about 0.3, not at black.
 
 ## Model budget (reference phone)
 
