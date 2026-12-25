@@ -4,7 +4,6 @@ import {
   MathUtils,
   Mesh,
   Points,
-  Raycaster,
   ShaderMaterial,
   Vector2,
   Vector3,
@@ -16,6 +15,7 @@ import type {
   SceneModule,
 } from '@/engine/underwater/definition';
 import { createLabel, type LabelText } from '@/engine/underwater/effects';
+import { createTriangleFinder } from '@/engine/underwater/modules/trianglesNear';
 import { seededRandom } from '@/engine/underwater/random';
 
 /**
@@ -177,17 +177,25 @@ function createPlume(
   uniforms.uPlumeAxis.value.copy(axis);
 
   // The floor height along the trail.
-  const ground: Object3D[] = [];
+  const ground: Mesh[] = [];
   root.traverse((object) => {
     if ((object as Mesh).isMesh && /^ENV_/.test(object.name))
-      ground.push(object);
+      ground.push(object as Mesh);
   });
   root.updateMatrixWorld(true);
-  const ray = new Raycaster();
+  const reach = config.length / 2;
+  const trail = createTriangleFinder(ground)(
+    new Vector3(
+      mouth.x + direction.x * reach,
+      mouth.y,
+      mouth.z + direction.y * reach,
+    ),
+    reach + 1,
+  );
   const down = new Vector3(0, -1, 0);
   for (let k = 0; k < 8; k++) {
     const s = (config.length * k) / 7;
-    ray.set(
+    const [hit] = trail(
       new Vector3(
         mouth.x + direction.x * s,
         mouth.y + 2,
@@ -195,7 +203,6 @@ function createPlume(
       ),
       down,
     );
-    const hit = ray.intersectObjects(ground, false)[0];
     uniforms.uPlumeH.value[k] = hit ? hit.point.y : mouth.y;
   }
 

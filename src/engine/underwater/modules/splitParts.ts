@@ -1,4 +1,5 @@
 import { Matrix3, Vector3, type Mesh } from 'three';
+import { worldPositions } from './trianglesNear';
 
 /**
  * The package holds many stones or starfish in one mesh. This takes them apart, by which triangles share
@@ -12,11 +13,8 @@ export function splitParts({ geometry, matrixWorld }: Mesh) {
   const seen = new Map<string, number>();
   const corner = new Vector3();
   for (let i = 0; i < position.count; i++) {
-    const key = corner
-      .fromBufferAttribute(position, i)
-      .toArray()
-      .map((value) => value.toFixed(4))
-      .join();
+    corner.fromBufferAttribute(position, i).multiplyScalar(1e4).round();
+    const key = `${corner.x},${corner.y},${corner.z}`;
     const twin = seen.get(key);
     if (twin === undefined) seen.set(key, i);
     else parent[find(i)] = find(twin);
@@ -27,14 +25,13 @@ export function splitParts({ geometry, matrixWorld }: Mesh) {
     parent[find(at(i))] = find(at(i + 1));
     parent[find(at(i))] = find(at(i + 2));
   }
+  const points = worldPositions({ geometry, matrixWorld });
   const direction = new Matrix3().getNormalMatrix(matrixWorld);
   const normal = geometry.getAttribute('normal');
   const parts = new Map<number, { points: Vector3[]; normals: Vector3[] }>();
   for (let i = 0; i < position.count; i++) {
     const part = parts.get(find(i)) ?? { points: [], normals: [] };
-    part.points.push(
-      new Vector3().fromBufferAttribute(position, i).applyMatrix4(matrixWorld),
-    );
+    part.points.push(new Vector3().fromArray(points, i * 3));
     part.normals.push(
       new Vector3().fromBufferAttribute(normal, i).applyNormalMatrix(direction),
     );

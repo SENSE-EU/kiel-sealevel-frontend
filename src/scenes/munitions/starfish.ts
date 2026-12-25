@@ -4,7 +4,6 @@ import {
   MathUtils,
   Mesh,
   MeshStandardMaterial,
-  Raycaster,
   Vector3,
   type Object3D,
 } from 'three';
@@ -13,7 +12,10 @@ import { createDetailGroup } from '@/engine/underwater/modules/detailGroup';
 import { editShader, extendMaterial } from '@/engine/underwater/modules/morph';
 import { splitParts } from '@/engine/underwater/modules/splitParts';
 import { SURFACE_NOISE_GLSL } from '@/engine/underwater/modules/surfaceNoise';
-import { trianglesNear } from '@/engine/underwater/modules/trianglesNear';
+import {
+  createTriangleFinder,
+  type Surface,
+} from '@/engine/underwater/modules/trianglesNear';
 import { seededRandom } from '@/engine/underwater/random';
 
 /**
@@ -179,17 +181,13 @@ function shadeOf(
 
 function plan(
   star: { centre: Vector3; up: Vector3; size: number },
-  support: Mesh,
+  support: Surface,
   seed: number,
 ): Star {
   const random = seededRandom(seed * 31 + 7);
-  const ray = new Raycaster();
   const look = (from: Vector3, down: Vector3) => {
-    ray.set(from, down);
-    const [hit] = ray.intersectObject(support, false);
-    return hit
-      ? { point: hit.point.clone(), up: hit.face!.normal.clone() }
-      : null;
+    const [hit] = support(from, down);
+    return hit ? { point: hit.point, up: hit.normal } : null;
   };
   const { size } = star;
   const up = star.up.clone().normalize();
@@ -346,19 +344,16 @@ function smoothSeams(geometry: BufferGeometry) {
   const position = geometry.getAttribute('position');
   const normal = geometry.getAttribute('normal');
   const sums = new Map<string, Vector3>();
-  const keyOf = (i: number) =>
-    [position.getX(i), position.getY(i), position.getZ(i)]
-      .map((value) => Math.round(value * 5000))
-      .join();
-  for (let i = 0; i < position.count; i++) {
-    const sum = sums.get(keyOf(i)) ?? new Vector3();
-    sum.add(new Vector3().fromBufferAttribute(normal, i));
-    sums.set(keyOf(i), sum);
-  }
-  for (let i = 0; i < position.count; i++) {
-    const { x, y, z } = sums.get(keyOf(i))!.clone().normalize();
-    normal.setXYZ(i, x, y, z);
-  }
+  const at = new Vector3();
+  const shared = Array.from({ length: position.count }, (_, i) => {
+    at.fromBufferAttribute(position, i).multiplyScalar(5000).round();
+    const key = `${at.x},${at.y},${at.z}`;
+    let sum = sums.get(key);
+    if (!sum) sums.set(key, (sum = new Vector3()));
+    return sum.add(at.fromBufferAttribute(normal, i));
+  });
+  for (const sum of sums.values()) sum.normalize();
+  shared.forEach(({ x, y, z }, i) => normal.setXYZ(i, x, y, z));
 }
 
 // Rows of pale spines, thickest along the ridge of each arm and along its edges, on mottled, grainy skin.
@@ -446,6 +441,7 @@ export function starfish(): SceneModule {
               if (mesh.name.startsWith('VEG_Starfish')) stars.push(mesh);
               else if (SUPPORT.test(mesh.name)) supports.push(mesh);
             });
+          const trianglesNear = createTriangleFinder(supports);
           let seed = 0;
           for (const mesh of stars) {
             mesh.updateWorldMatrix(true, false);
@@ -460,9 +456,8 @@ export function starfish(): SceneModule {
               const size =
                 2 *
                 Math.max(...points.map((point) => point.distanceTo(centre)));
-              const support = trianglesNear(supports, centre, size * 0.9);
+              const support = trianglesNear(centre, size * 0.9);
               const star = plan({ centre, up, size }, support, seed);
-              support.geometry.dispose();
               return {
                 centre: star.centre,
                 levels: LEVELS.map(({ from, rows, columns }) => ({

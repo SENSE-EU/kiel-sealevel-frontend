@@ -4,17 +4,20 @@ import {
   Mesh,
   MeshStandardMaterial,
   Quaternion,
-  Raycaster,
   Vector3,
   type BufferGeometry,
-  type Intersection,
   type Object3D,
 } from 'three';
 import { disposeObject } from '@/engine/disposeObject';
 import type { SceneModule } from '@/engine/underwater/definition';
 import { editShader, extendMaterial } from '@/engine/underwater/modules/morph';
 import { SURFACE_NOISE_GLSL } from '@/engine/underwater/modules/surfaceNoise';
-import { trianglesNear } from '@/engine/underwater/modules/trianglesNear';
+import {
+  createTriangleFinder,
+  surfaceOf,
+  type Hit,
+  type Surface,
+} from '@/engine/underwater/modules/trianglesNear';
 import { casingGeometry, FAR, MIDDLE, NEAR, PART } from './casingShape';
 
 /** The model's size: its units are this many metres. */
@@ -139,12 +142,10 @@ function floorAround(casing: Mesh, root: Object3D) {
     )
       ground.push(object as Mesh);
   });
-  const near = trianglesNear(
-    ground,
+  const near = createTriangleFinder(ground)(
     new Vector3().setFromMatrixPosition(casing.matrixWorld),
     4 * SCALE,
   );
-  const ray = new Raycaster();
   const down = new Vector3(0, 0, 1).transformDirection(casing.matrixWorld);
   const [columns, rows] = [7, 11];
   const [x0, y0, width, depth] = [-0.9, -1.1, 1.8, 3.4];
@@ -154,8 +155,7 @@ function floorAround(casing: Mesh, root: Object3D) {
       y0 + (Math.floor(i / columns) / (rows - 1)) * depth,
       -3,
     ).applyMatrix4(casing.matrixWorld);
-    ray.set(from, down);
-    const hit = ray.intersectObject(near, false)[0];
+    const [hit] = near(from, down);
     return hit ? 3 - hit.distance / SCALE : 0;
   });
   return (x: number, y: number) => {
@@ -200,15 +200,20 @@ export function casing(name: string): SceneModule {
     setup({ camera, waterize }) {
       const material = createMaterial(waterize);
       const geometries: BufferGeometry[] = [];
-      /** Where each casing lies, with a mesh of its shape to find its surface with. */
-      const placed: { matrix: Matrix4; inverse: Matrix4; surface: Mesh }[] = [];
+      /** Where each casing lies, with its shape. */
+      const placed: {
+        matrix: Matrix4;
+        inverse: Matrix4;
+        geometry: BufferGeometry;
+        surface: Surface;
+      }[] = [];
       const place = (matrix: Matrix4, geometry: BufferGeometry) =>
         placed.push({
           matrix,
           inverse: matrix.clone().invert(),
-          surface: new Mesh(geometry),
+          geometry,
+          surface: surfaceOf(geometry),
         });
-      const ray = new Raycaster();
       let mussels = 0;
       let hero: {
         mesh: Mesh;
@@ -262,28 +267,27 @@ export function casing(name: string): SceneModule {
         },
         settle(placement) {
           const at = new Vector3().setFromMatrixPosition(placement);
-          for (const { matrix, inverse, surface } of placed) {
+          for (const { matrix, inverse, geometry, surface } of placed) {
             const local = at.clone().applyMatrix4(inverse);
             const out = new Vector3(local.x, 0, local.z);
             const away = out.length();
             if (away > ON_CASING || Math.abs(local.y) > 0.95) continue;
             out.divideScalar(away || 1);
             // Back from the ragged mouth until there is steel under it.
-            let hit: Intersection | undefined;
+            let hit: Hit | undefined;
             for (let { y } = local; y > local.y - 0.4 && !hit; y -= 0.03) {
-              ray.set(
+              const [first] = surface(
                 out.clone().multiplyScalar(1.2).setY(y),
                 out.clone().negate(),
               );
-              const [first] = ray.intersectObject(surface, false);
               if (first && Math.hypot(first.point.x, first.point.z) > 0.38)
                 hit = first;
             }
             if (!hit) continue;
-            const onHero = surface.geometry === hero?.levels[0];
+            const onHero = geometry === hero?.levels[0];
             if (onHero && ++mussels % LEAVE_OUT_EVERY === 0) return false;
             // Its foot goes just into the steel, and it leans the way the steel does there, never into it.
-            const normal = hit.normal!.clone().transformDirection(matrix);
+            const normal = hit.normal.clone().transformDirection(matrix);
             const lean = new Quaternion().setFromUnitVectors(
               out.transformDirection(matrix),
               normal,
@@ -304,7 +308,7 @@ export function casing(name: string): SceneModule {
               .premultiply(new Matrix4().makeRotationFromQuaternion(lean))
               .setPosition(
                 hit.point
-                  .addScaledVector(hit.normal!, -0.01)
+                  .addScaledVector(hit.normal, -0.01)
                   .applyMatrix4(matrix),
               );
             if (onHero) placement.scale(new Vector3().setScalar(MUSSEL_SIZE));
