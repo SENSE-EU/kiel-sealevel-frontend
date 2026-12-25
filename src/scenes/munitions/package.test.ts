@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import { clean, RULES } from '../../../scripts/clean-scenes';
 
 interface Gltf {
   nodes: { name?: string; mesh?: number }[];
@@ -26,3 +27,12 @@ it.each([
     expect(attributes).not.toHaveProperty('_SUN_OCCLUSION');
   }
 });
+
+// Otherwise visitors download models and textures that are never shown.
+it.each(Object.entries(RULES))(
+  '%s has been through `npm run clean:scenes`',
+  (file, rules) => {
+    const data = readFileSync(`public/local/scenes/${file}`);
+    expect(clean(data, rules).equals(data)).toBe(true);
+  },
+);

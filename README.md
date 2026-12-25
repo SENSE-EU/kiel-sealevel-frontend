@@ -28,6 +28,7 @@ it gets hidden.
 | `npm run build`                            | Type-check and build             |
 | `npm run lint` / `typecheck` / `test`      | Checks, also run by CI           |
 | `npm run snapshots`                        | Capture scenes for pixel compare |
+| `npm run clean:scenes`                     | Shrink a new 3D delivery's files |
 | `npm run format`                           | Format with Prettier             |
 | `npm run contracts:sync`                   | Copy the CMS's API schemas in    |
 | `docker build -t kiel-sealevel-frontend .` | Production image, serves on 8080 |
