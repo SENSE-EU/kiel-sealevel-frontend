@@ -42,14 +42,18 @@ const step = (x: number, from: number, to: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** How much of a ripple (radians over the blade) this many rows can still show. */
+const calm = (rows: number, ripple: number) =>
+  step((rows * Math.PI * 2) / ripple, 3, 5.5);
+
 const blade: Patch = {
   grid: [
     [72, 6],
-    [36, 4],
+    [44, 4],
     [18, 2],
     [9, 2],
   ],
-  at(along, across, out) {
+  at(along, across, out, rows) {
     const t = Math.min(1, Math.max(0, along));
     // Wide soon after the stalk, a long even stretch, and a worn, rounded tip.
     const wide =
@@ -64,8 +68,8 @@ const blade: Patch = {
       edge ** 2.6 *
       0.3 *
       wide *
-      (Math.sin(t * 52 + 1.4 * Math.sin(t * 11) + other) +
-        0.45 * Math.sin(t * 87 + other * 1.7));
+      (calm(rows, 52) * Math.sin(t * 52 + 1.4 * Math.sin(t * 11) + other) +
+        0.45 * calm(rows, 87) * Math.sin(t * 87 + other * 1.7));
     const cup = 0.12 * wide * across * across;
     return BLADE.point(along, out)
       .addScaledVector(side, across * wide * (1 - 0.06 * edge))
@@ -132,7 +136,7 @@ function holdfast(): Patch[] {
 
 // The band down the middle of a sugar kelp is dimpled, in rows on both sides of the middle.
 const DIMPLES_GLSL = /* glsl */ `{
-  float u = (vLeaf.y - 0.5) * 2.0, near = 1.0 - smoothstep(1.2, 3.6, length(vViewPosition));
+  float u = (vLeaf.y - 0.5) * 2.0, near = 1.0 - smoothstep(0.9, 2.6, length(vViewPosition));
   float band = exp(-pow((abs(u) - 0.24) / 0.15, 2.0)) * smoothstep(0.04, 0.2, vLeaf.x) * (1.0 - smoothstep(0.75, 0.95, vLeaf.x));
   float turn = vLeaf.x * 236.0 + (u > 0.0 ? 1.7 : 0.0) + 1.2 * sin(vLeaf.x * 31.0);
   float across = (abs(u) - 0.24) / 0.15;

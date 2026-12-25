@@ -14,8 +14,11 @@ export type Rgb = readonly [number, number, number];
  * a function, so it can be drawn with as many or as few triangles as the distance asks for.
  */
 export interface Patch {
-  /** The place for `along` 0-1 (root to tip) and `across` -1 to 1. Must also work a little past the edges. */
-  at(along: number, across: number, out: Vector3): Vector3;
+  /**
+   * The place for `along` 0-1 (root to tip) and `across` -1 to 1. Must also work a little past the edges.
+   * `rows` is how many rows of quads will draw it: ripples too fine for them have to be left out.
+   */
+  at(along: number, across: number, out: Vector3, rows: number): Vector3;
   /** Linear. */
   colour(along: number, across: number): Rgb;
   /** Rows and columns of quads at each level, nearest first. Without an entry it has shrunk away. */
@@ -29,27 +32,32 @@ interface Corner {
 }
 
 const STEP = 0.004;
-function normalAt(patch: Patch, along: number, across: number) {
+function normalAt(patch: Patch, along: number, across: number, rows: number) {
   const a = new Vector3();
   const b = new Vector3();
   // At a tip every `across` is one point: look just before it instead.
   for (const inset of [0, 0.02, 0.06]) {
     const t = MathUtils.clamp(along, inset, 1 - inset);
     const side = patch
-      .at(t, across + STEP, new Vector3())
-      .sub(patch.at(t, across - STEP, a));
+      .at(t, across + STEP, new Vector3(), rows)
+      .sub(patch.at(t, across - STEP, a, rows));
     const up = patch
-      .at(t + STEP, across, new Vector3())
-      .sub(patch.at(t - STEP, across, b));
+      .at(t + STEP, across, new Vector3(), rows)
+      .sub(patch.at(t - STEP, across, b, rows));
     const normal = side.cross(up);
     if (normal.lengthSq() > 1e-20) return normal.normalize();
   }
   return new Vector3(0, 1, 0);
 }
 
-const cornerAt = (patch: Patch, along: number, across: number): Corner => ({
-  position: patch.at(along, across, new Vector3()),
-  normal: normalAt(patch, along, across),
+const cornerAt = (
+  patch: Patch,
+  along: number,
+  across: number,
+  rows: number,
+): Corner => ({
+  position: patch.at(along, across, new Vector3(), rows),
+  normal: normalAt(patch, along, across, rows),
   colour: patch.colour(along, across),
 });
 
@@ -88,7 +96,9 @@ function gridOf(patch: Patch, [rows, columns]: readonly [number, number]) {
   const corners: Corner[] = [];
   for (let row = 0; row <= rows; row++)
     for (let column = 0; column <= columns; column++)
-      corners.push(cornerAt(patch, row / rows, (column / columns) * 2 - 1));
+      corners.push(
+        cornerAt(patch, row / rows, (column / columns) * 2 - 1, rows),
+      );
   return corners;
 }
 
@@ -129,7 +139,7 @@ export function patchGeometry(
       if (next) then = between(next, nextSize!, along, across);
       else if (from > 0)
         // Gone on the next level: it shrinks into its root.
-        then = { ...corner, position: patch.at(0, 0, new Vector3()) };
+        then = { ...corner, position: patch.at(0, 0, new Vector3(), rows) };
       const uv = [along, (across + 1) / 2];
       names.position.push(...corner.position.toArray());
       names.normal.push(...corner.normal.toArray());

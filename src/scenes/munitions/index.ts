@@ -1,4 +1,5 @@
 import type { SceneDefinition } from '@/engine/underwater/definition';
+import { boulders } from '@/engine/underwater/modules/boulders';
 import {
   bushes,
   LEAF_SWITCHES,
@@ -78,6 +79,28 @@ export const definition: SceneDefinition = {
   },
   modules: [
     turfGround,
+    () =>
+      boulders({
+        stones: /^ENV_Stones/,
+        // Most are only a hand wide, so each gets the detail its own size asks for.
+        levels: (size) =>
+          [7, 4, 2, 1]
+            .map((detail, i) => ({ detail, from: size * [0, 7, 15, 40][i]! }))
+            .slice(size > 0.25 ? 0 : 1)
+            .map((level, i) => (i ? level : { ...level, from: 0 })),
+        together: true,
+        ground: /^ENV_Seabed_c/,
+        settle: true,
+        round: 0.8,
+        broken: [0.88, 1.05],
+        colours: {
+          rock: [0.175, 0.165, 0.165],
+          film: [0.055, 0.052, 0.014],
+          sand: [0.17, 0.155, 0.11],
+          contrast: 1.6,
+        },
+        floor: { centre: [0, -10], metres: [16, 36], cells: [256, 576] },
+      }),
     shellFuzz,
     pileShells,
     () => casing('PROP_Shell_155mm_01'),

@@ -5,12 +5,12 @@ import {
   RedFormat,
 } from 'three';
 
-/** A square map of how shaded the sea floor is, 0-255, from what stands on it. */
-export function shadeMap(data: Uint8Array, size: number) {
+/** A map of how shaded the sea floor is, 0-255, from what stands on it. */
+export function shadeMap(data: Uint8Array, width: number, height = width) {
   const map = new DataTexture(
     data as Uint8Array<ArrayBuffer>,
-    size,
-    size,
+    width,
+    height,
     RedFormat,
   );
   map.minFilter = map.magFilter = LinearFilter;
