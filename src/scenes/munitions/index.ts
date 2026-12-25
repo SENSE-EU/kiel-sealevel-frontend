@@ -14,6 +14,7 @@ import { MUSSEL_SWITCHES, singleMussels } from './mussels';
 import { pileShells } from './pileShells';
 import { plume } from './plume';
 import { shellFuzz } from './shellFuzz';
+import { starfish } from './starfish';
 import { survey } from './survey';
 import { fuzzTurfVegetation, turfGround } from './turfGround';
 
@@ -137,6 +138,7 @@ export const definition: SceneDefinition = {
     }),
     fish,
     () => singleMussels({ plumeK: 2.4 }),
+    starfish,
     { name: 'seaweeds', vegetation: [kelp, ...bushes] },
     fuzzTurfVegetation,
   ],

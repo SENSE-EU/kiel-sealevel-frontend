@@ -1,22 +1,19 @@
 import {
   BufferAttribute,
-  DynamicDrawUsage,
   IcosahedronGeometry,
   MathUtils,
   Mesh,
   MeshLambertMaterial,
   Raycaster,
   Vector3,
-  type BufferGeometry,
   type Matrix4,
 } from 'three';
-import {
-  mergeGeometries,
-  mergeVertices,
-} from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SceneModule } from '@/engine/underwater/definition';
 import { seededRandom } from '@/engine/underwater/random';
+import { createDetailGroup } from './detailGroup';
 import { shadeMap } from './shadeMap';
+import { splitParts } from './splitParts';
 
 type Rgb = readonly [number, number, number];
 
@@ -88,39 +85,9 @@ export interface Stone {
   surface: { direction: Vector3; radius: number }[];
 }
 
-/** The package holds all stones in one mesh. This takes them apart, by which triangles share corners. */
-function splitStones({ geometry, matrixWorld }: Mesh): Stone[] {
-  const position = geometry.getAttribute('position');
-  const parent = Array.from({ length: position.count }, (_, i) => i);
-  const find = (i: number): number =>
-    parent[i] === i ? i : (parent[i] = find(parent[i]!));
-  const seen = new Map<string, number>();
-  const corner = new Vector3();
-  for (let i = 0; i < position.count; i++) {
-    const key = corner
-      .fromBufferAttribute(position, i)
-      .toArray()
-      .map((value) => value.toFixed(4))
-      .join();
-    const twin = seen.get(key);
-    if (twin === undefined) seen.set(key, i);
-    else parent[find(i)] = find(twin);
-  }
-  const { index } = geometry;
-  const at = (i: number) => (index ? index.getX(i) : i);
-  for (let i = 0; i < (index ?? position).count; i += 3) {
-    parent[find(at(i))] = find(at(i + 1));
-    parent[find(at(i))] = find(at(i + 2));
-  }
-  const groups = new Map<number, Vector3[]>();
-  for (let i = 0; i < position.count; i++) {
-    const points = groups.get(find(i)) ?? [];
-    points.push(
-      new Vector3().fromBufferAttribute(position, i).applyMatrix4(matrixWorld),
-    );
-    groups.set(find(i), points);
-  }
-  return [...groups.values()].map((points) => {
+/** The package's stones, taken out of their mesh. */
+const splitStones = (mesh: Mesh): Stone[] =>
+  splitParts(mesh).map(({ points }) => {
     const low = points.reduce((a, b) => a.clone().min(b));
     const high = points.reduce((a, b) => a.clone().max(b));
     const centre = low.clone().add(high).multiplyScalar(0.5);
@@ -132,7 +99,6 @@ function splitStones({ geometry, matrixWorld }: Mesh): Stone[] {
     });
     return { centre, half, surface };
   });
-}
 
 /** The stone's own radius in a direction, on its unit ball, without the package's facets. */
 function radiusOf(stone: Pick<Stone, 'surface'>, direction: Vector3) {
@@ -371,56 +337,6 @@ function createBoulder(
   return geometry;
 }
 
-/** Boulders in one mesh, each with the detail its own distance asks for: only the triangles in use are listed. */
-function createGroup(
-  boulders: {
-    centre: Vector3;
-    levels: { from: number; geometry: BufferGeometry }[];
-  }[],
-) {
-  const geometry = mergeGeometries(
-    boulders.flatMap(({ levels }) => levels.map((level) => level.geometry)),
-  );
-  geometry.computeBoundingSphere();
-  const triangles = geometry.index!.array.slice();
-  let start = 0;
-  const parts = boulders.map(({ centre, levels }) => ({
-    centre,
-    level: 0,
-    levels: levels.map(({ from, geometry: { index } }) => {
-      start += index!.count;
-      return { from, start: start - index!.count, end: start };
-    }),
-  }));
-  const list = () => {
-    const index = geometry.index!;
-    let count = 0;
-    for (const { level, levels } of parts) {
-      const part = triangles.subarray(levels[level]!.start, levels[level]!.end);
-      (index.array as Uint32Array).set(part, count);
-      count += part.length;
-    }
-    index.needsUpdate = true;
-    geometry.setDrawRange(0, count);
-  };
-  (geometry.index as BufferAttribute).setUsage(DynamicDrawUsage);
-  list();
-  return {
-    geometry,
-    update(camera: Vector3) {
-      let changed = false;
-      for (const part of parts) {
-        const distance = camera.distanceTo(part.centre);
-        let level = 0;
-        while (distance >= (part.levels[level + 1]?.from ?? Infinity)) level++;
-        if (level !== part.level) changed = true;
-        part.level = level;
-      }
-      if (changed) list();
-    },
-  };
-}
-
 /** Plants stand this near to the surface of their stone (m), and at least this far above the sand. */
 const ON_STONE = 0.05;
 
@@ -533,7 +449,7 @@ export function boulders(options: Partial<BoulderOptions> = {}): SceneModule {
       },
     },
     setup({ camera, waterize }) {
-      const shown: ReturnType<typeof createGroup>[] = [];
+      const shown: ReturnType<typeof createDetailGroup>[] = [];
       let settler: ReturnType<typeof createSettler> | null = null;
       const material = new MeshLambertMaterial({ vertexColors: true });
       waterize(material);
@@ -589,7 +505,7 @@ export function boulders(options: Partial<BoulderOptions> = {}): SceneModule {
             });
             const after = (together ? [made] : made.map((one) => [one])).map(
               (group, i) => {
-                const drawn = createGroup(group);
+                const drawn = createDetailGroup(group);
                 shown.push(drawn);
                 const mesh = new Mesh(drawn.geometry, material);
                 mesh.name = `${before.name.replace('Stones', 'Boulders')}:${i}`;
