@@ -100,7 +100,7 @@ const PETALS: readonly Petal[] = [
     twist: -0.16,
     tears: [0.36, 0.16],
   },
-  // This piece and the next: the two the blast left straight.
+  // Left straight by the blast, like the one two further on.
   {
     from: -135,
     to: -82,
@@ -113,16 +113,16 @@ const PETALS: readonly Petal[] = [
     from: -170,
     to: -135,
     length: 0.46,
-    bend: 0.03,
-    twist: 0.03,
+    bend: 0.95,
+    twist: 0.12,
     tears: [0.25, 0.5],
   },
   {
     from: -200,
     to: -170,
     length: 0.42,
-    bend: 0.8,
-    twist: -0.15,
+    bend: 0.03,
+    twist: -0.03,
     tears: [0.3, 0.25],
   },
   {
