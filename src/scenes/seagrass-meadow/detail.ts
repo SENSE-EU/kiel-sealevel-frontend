@@ -36,7 +36,7 @@ export const PLANTED: { desktop: Detail; phone: Detail } = {
 export const CAP = { desktop: 118_000, phone: 95_000 };
 
 /** The furthest the switch distances may be pulled in to fit the cap. */
-export const MIN_SCALE = 0.2;
+const MIN_SCALE = 0.2;
 /** Detail aims a little under the cap, so it can ease there instead of being cut off at it. */
 const COMFORT = 0.95;
 const EASE = 3;
@@ -61,7 +61,7 @@ export function levelFor(
  * The largest scale, from `most` down to `MIN_SCALE`, at which `trianglesAt` fits the budget. Pulling the switches
  * in never adds triangles, so halving the interval finds it.
  */
-export function fitScale(
+function fitScale(
   budget: number,
   trianglesAt: (scale: number) => number,
   most = 1,

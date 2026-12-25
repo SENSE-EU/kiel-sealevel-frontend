@@ -338,7 +338,7 @@ const ON_PILES = 0.3;
 const DENSITY = { middle: 1, outside: 0.25, from: 0.55, to: 0.95 };
 
 /** Whether a clump of the 3D team is drawn: the bed thins out towards its rim, with only a few beyond it. */
-export function keepsClump(placement: Matrix4, { centre, radius }: Bed) {
+function keepsClump(placement: Matrix4, { centre, radius }: Bed) {
   const [x, y, z] = placement.elements.slice(12) as [number, number, number];
   if (y > ON_PILES) return true;
   const out = Math.hypot(x - centre[0], z - centre[1]) / radius;

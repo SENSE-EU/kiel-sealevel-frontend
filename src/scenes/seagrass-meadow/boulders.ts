@@ -31,7 +31,7 @@ export interface Stone {
 }
 
 /** The package holds all stones in one mesh. This takes them apart, by which triangles share corners. */
-export function splitStones(geometry: BufferGeometry): Stone[] {
+function splitStones(geometry: BufferGeometry): Stone[] {
   const position = geometry.getAttribute('position');
   const parent = Array.from({ length: position.count }, (_, i) => i);
   const find = (i: number): number =>
@@ -155,7 +155,7 @@ const TURN = 2.63;
  * there. The colour attribute isn't a colour: it holds how hollow the surface is, the height above the sand
  * (m) and a number per boulder.
  */
-export function createBoulder(stone: Stone, seed: number, detail: number) {
+function createBoulder(stone: Stone, seed: number, detail: number) {
   const random = seededRandom(seed);
   const noise = createNoise(random);
   const tint = random();

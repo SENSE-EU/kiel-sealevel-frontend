@@ -41,7 +41,7 @@ const share = (row: number, segments: number) =>
  * it sits between, and the distance by which it must have moved onto the line joining them; zero for the rest.
  * (Three.js shades geometry without a `normal` attribute flat, so the neighbours travel under that name.)
  */
-export function createTuft(
+function createTuft(
   blades: number,
   segments: number,
   nextSwitch: number,
@@ -82,7 +82,7 @@ export function createTuft(
   return geometry;
 }
 
-export const BLADE_VERTEX_GLSL = /* glsl */ `
+const BLADE_VERTEX_GLSL = /* glsl */ `
 attribute vec4 clump;            // root position, height
 uniform vec4 uBlades;            // blades per clump at each level
 uniform vec3 uSwitches;          // where each next level starts, metres
