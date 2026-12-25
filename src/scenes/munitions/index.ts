@@ -1,5 +1,6 @@
 import type { SceneDefinition } from '@/engine/underwater/definition';
 import { mussels } from '@/engine/underwater/modules/mussels';
+import { casing } from './casing';
 import { fish } from './fish';
 import { pileShells } from './pileShells';
 import { plume } from './plume';
@@ -58,6 +59,7 @@ export const definition: SceneDefinition = {
     turfGround,
     shellFuzz,
     pileShells,
+    () => casing('PROP_Shell_155mm_01'),
     plume({
       casing: 'PROP_Shell_155mm_01',
       hotspot: 'hs_corrosion',
