@@ -39,11 +39,20 @@ export interface CasingDetail {
 }
 export const NEAR: CasingDetail = {
   around: 60,
-  body: 15,
+  body: 12,
   petal: 12,
   edge: 4,
-  filling: [15, 46],
+  filling: [14, 42],
   barnacles: { count: 74, sides: 7 },
+  rubble: 11,
+};
+export const MIDDLE: CasingDetail = {
+  around: 40,
+  body: 8,
+  petal: 8,
+  edge: 3,
+  filling: [10, 28],
+  barnacles: { count: 74, sides: 4 },
   rubble: 11,
 };
 export const FAR: CasingDetail = {

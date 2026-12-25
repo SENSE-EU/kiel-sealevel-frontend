@@ -5,7 +5,7 @@ import { SHELL, shellColour } from '@/engine/underwater/modules/musselShell';
 import { patchGeometry, type Patch } from '@/engine/underwater/modules/patches';
 
 /** Where each simpler mussel starts, metres from the camera. */
-export const MUSSEL_SWITCHES = [1, 2.4, 5];
+export const MUSSEL_SWITCHES = [1, 3];
 
 /** The shell's outline from beak to broad end, in shares of its length: `at`, half height and half thickness. */
 const OUTLINE = [
@@ -42,9 +42,8 @@ function valve(side: 1 | -1, variant: number): Patch {
   return {
     grid: [
       [8, 6],
-      [8, 4],
-      [4, 2],
-      [2, 2],
+      [6, 3],
+      [3, 2],
     ],
     at(along, across, out) {
       const x = outline(along, 0);

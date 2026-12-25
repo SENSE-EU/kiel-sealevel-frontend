@@ -1,4 +1,4 @@
-import { DoubleSide, MeshStandardMaterial } from 'three';
+import { DoubleSide, FrontSide, MeshStandardMaterial } from 'three';
 import type { WaterizeOptions } from '../definition';
 import { editShader, extendMaterial, morph } from './morph';
 
@@ -13,6 +13,8 @@ export const swayFor = (sway: number) =>
 export interface SeaweedOptions {
   sway: number;
   roughness: number;
+  /** Made of closed tubes only, so their insides need no drawing. */
+  closed?: boolean;
   /** How much of the sun shines through a blade seen from its shaded side, 0-1. */
   through: number;
   /**
@@ -40,11 +42,11 @@ vec3 leafRelief(vec3 n, vec2 slope) {
  */
 export function seaweed(
   waterize: (material: MeshStandardMaterial, options?: WaterizeOptions) => void,
-  { sway, roughness, through, detail, bend }: SeaweedOptions,
+  { sway, roughness, closed, through, detail, bend }: SeaweedOptions,
 ) {
   const material = new MeshStandardMaterial({
     vertexColors: true,
-    side: DoubleSide,
+    side: closed ? FrontSide : DoubleSide,
     roughness,
     metalness: 0,
   });

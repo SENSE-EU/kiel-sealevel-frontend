@@ -28,8 +28,8 @@ const SUPPORT = /^(PROP_|ENV_(Seabed_c|PileMound|Boulders))/;
 /** Rows along an arm and columns across it, and how many metres away each is used. */
 const LEVELS = [
   { from: 0, rows: 14, columns: 8 },
-  { from: 1.1, rows: 8, columns: 4 },
-  { from: 2.6, rows: 5, columns: 2 },
+  { from: 1.7, rows: 11, columns: 6 },
+  { from: 3, rows: 5, columns: 4 },
 ];
 
 type Rgb = readonly [number, number, number];

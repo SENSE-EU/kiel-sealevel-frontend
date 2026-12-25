@@ -14,7 +14,7 @@ import { disposeObject } from '@/engine/disposeObject';
 import type { SceneModule } from '@/engine/underwater/definition';
 import { editShader, extendMaterial } from '@/engine/underwater/modules/morph';
 import { SURFACE_NOISE_GLSL } from '@/engine/underwater/modules/surfaceNoise';
-import { casingGeometry, FAR, NEAR, PART } from './casingShape';
+import { casingGeometry, FAR, MIDDLE, NEAR, PART } from './casingShape';
 
 /** The model's size: its units are this many metres. */
 const SCALE = 0.1905;
@@ -182,10 +182,13 @@ const LEAST_RISE = 0.3;
  * where the pile has the same model. The package says where they lie; mussels move onto the new steel.
  * Made afresh for every visit, because it keeps the casings it finds.
  */
+/** From how far away (m) the casing visitors can go up to needs less detail. */
+const MIDDLE_FROM = 3;
+
 export function casing(name: string): SceneModule {
   return {
     name: 'casing',
-    setup({ waterize }) {
+    setup({ camera, waterize }) {
       const material = createMaterial(waterize);
       const geometries: BufferGeometry[] = [];
       /** Where each casing lies, with a mesh of its shape to find its surface with. */
@@ -197,6 +200,11 @@ export function casing(name: string): SceneModule {
           surface: new Mesh(geometry),
         });
       const ray = new Raycaster();
+      let hero: {
+        mesh: Mesh;
+        centre: Vector3;
+        levels: BufferGeometry[];
+      } | null = null;
       return {
         prepare(pack, kind) {
           const model = pack.getObjectByName(name) as Mesh | undefined;
@@ -211,12 +219,22 @@ export function casing(name: string): SceneModule {
           });
           disposeObject(new Mesh(old, model.material));
 
-          const near = casingGeometry(NEAR, floorAround(model, pack));
-          // The camera frames the hotspot by its box: keep the model's.
-          near.boundingBox = old.boundingBox!.clone();
+          const floor = floorAround(model, pack);
+          const levels = [NEAR, MIDDLE].map((detail) => {
+            const geometry = casingGeometry(detail, floor);
+            // The camera frames the hotspot by its box: keep the model's.
+            geometry.boundingBox = old.boundingBox!.clone();
+            return geometry;
+          });
+          hero = {
+            mesh: model,
+            centre: new Vector3().setFromMatrixPosition(model.matrixWorld),
+            levels,
+          };
+          const near = levels[0]!;
           model.geometry = near;
           model.material = material;
-          geometries.push(near);
+          geometries.push(...levels);
           place(model.matrixWorld.clone(), near);
           if (!copies.length) return;
           const far = casingGeometry(FAR);
@@ -279,6 +297,11 @@ export function casing(name: string): SceneModule {
               );
             return;
           }
+        },
+        update() {
+          if (!hero) return;
+          const far = camera.position.distanceTo(hero.centre) > MIDDLE_FROM;
+          hero.mesh.geometry = hero.levels[Number(far)]!;
         },
         dispose() {
           for (const geometry of geometries) geometry.dispose();

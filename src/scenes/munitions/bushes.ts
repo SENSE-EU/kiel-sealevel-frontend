@@ -17,10 +17,10 @@ import { seededRandom } from '@/engine/underwater/random';
  */
 
 /** Where each simpler copy starts, metres from the camera. */
-export const TWIG_SWITCHES = [0.9, 1.8, 3.6];
-export const RED_BUSH_SWITCHES = [1.6, 3, 5];
-export const LEAF_SWITCHES = [1.6, 3.2, 6];
-export const WRACK_SWITCHES = [2.6, 5, 8];
+export const TWIG_SWITCHES = [0.8, 1.9];
+export const RED_BUSH_SWITCHES = [1.5, 4];
+export const LEAF_SWITCHES = [1.4, 3.6];
+export const WRACK_SWITCHES = [2.2, 5];
 
 const step = MathUtils.smoothstep;
 const blend = (a: Rgb, b: Rgb, share: number): Rgb => [
@@ -56,10 +56,13 @@ const CREEPING: TwigStyle = {
       [5, 3],
       [3, 3],
       [2, 2],
+    ],
+    [
+      [3, 3],
+      [2, 2],
       [1, 2],
     ],
-    [[3, 3], [2, 2], [1, 2], null],
-    [[2, 3], [1, 2], null, null],
+    [[2, 3], [1, 2], null],
   ],
 };
 const STANDING: TwigStyle = {
@@ -74,16 +77,14 @@ const STANDING: TwigStyle = {
     [
       [7, 4],
       [4, 3],
-      [3, 2],
       [2, 2],
     ],
     [
       [4, 3],
-      [3, 2],
       [2, 2],
       [1, 2],
     ],
-    [[3, 3], [2, 2], [1, 2], null],
+    [[3, 3], [1, 2], null],
   ],
 };
 
@@ -204,9 +205,8 @@ function leaves(seed: number, count: number, height: number): Patch[] {
     return {
       grid: [
         [12, 6],
-        [7, 4],
-        [4, 2],
-        [2, 2],
+        [6, 4],
+        [3, 2],
       ],
       at(along, across, place) {
         const t = MathUtils.clamp(along, 0, 1);
@@ -273,7 +273,7 @@ function wrack(seed: number, stems: number, height: number): Patch[] {
     const long = width * 0.62;
     const wide = width * 0.46;
     patches.push({
-      grid: [[5, 6], [3, 4], null, null],
+      grid: [[4, 6], [2, 4], null],
       at(up, across, out) {
         const lift = Math.PI * MathUtils.clamp(up, 0, 1);
         const angle = across * Math.PI;
@@ -339,8 +339,7 @@ function wrack(seed: number, stems: number, height: number): Patch[] {
     };
     patches.push({
       grid: [
-        [5, 4],
-        [3, 2],
+        [4, 4],
         [2, 2],
         [1, 2],
       ],
@@ -375,10 +374,9 @@ function wrack(seed: number, stems: number, height: number): Patch[] {
       const flat = new Vector3().crossVectors(across, onward);
       patches.push({
         grid: [
-          [6, 6],
-          [3, 4],
+          [5, 6],
+          [2, 4],
           [2, 2],
-          [1, 2],
         ],
         at(t, round, out) {
           const at = MathUtils.clamp(t, 0, 1);
@@ -458,7 +456,7 @@ export const bushes: VegetationRecipe[] = [
     geometry: ({ name }, level) =>
       patchGeometry(twigs(variantOf(name) * 7, CREEPING), level, TWIG_SWITCHES),
     material: (_prototype, sway, waterize) =>
-      seaweed(waterize, { sway, roughness: 0.6, through: 0.5 }),
+      seaweed(waterize, { sway, roughness: 0.6, closed: true, through: 0.5 }),
   },
   {
     match: /^VEG_RedBush/,
@@ -470,10 +468,11 @@ export const bushes: VegetationRecipe[] = [
         RED_BUSH_SWITCHES,
       ),
     material: (_prototype, sway, waterize) =>
-      seaweed(waterize, { sway, roughness: 0.55, through: 0.5 }),
+      seaweed(waterize, { sway, roughness: 0.55, closed: true, through: 0.5 }),
   },
   {
     match: /^VEG_RedAlgae/,
+    castShadow: false,
     geometry: ({ name }, level) => {
       const variant = variantOf(name);
       return patchGeometry(

@@ -86,7 +86,7 @@ export const definition: SceneDefinition = {
         // Most are only a hand wide, so each gets the detail its own size asks for.
         levels: (size) =>
           [7, 4, 2, 1]
-            .map((detail, i) => ({ detail, from: size * [0, 7, 15, 40][i]! }))
+            .map((detail, i) => ({ detail, from: size * [0, 13, 21, 36][i]! }))
             .slice(size > 0.25 ? 0 : 1)
             .map((level, i) => (i ? level : { ...level, from: 0 })),
         together: true,

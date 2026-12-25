@@ -43,6 +43,8 @@ export function createDetailGroup(
   };
   (geometry.index as BufferAttribute).setUsage(DynamicDrawUsage);
   list();
+  // Read by scripts/scene-triangles.ts, which checks that changing over can't be seen.
+  geometry.userData.detail = { parts: shown, list };
   return {
     geometry,
     update(camera: Vector3) {

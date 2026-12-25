@@ -23,7 +23,7 @@ replacement model keeps working as long as it keeps the names.
 
 Some deliveries are several files rather than one GLB: the S1 munitions scene (version of 25 Nov 2026) has a base
 pack with the sea floor and anchors, a chapter pack for the mine 20 m away, instanced vegetation and fish, close-up
-texture packs fetched when the camera gets near the mine or the broken casing, and baked algal-turf textures for
+textures for the mine fetched when the camera gets near it, and baked algal-turf textures for
 the sea floor (`tex/`).
 
 A scene's package files are listed in `src/scenes/registry.ts`, keyed by the exact scene slug. How the scene looks and
@@ -53,6 +53,22 @@ plus the S1 sea floor and fauna:
 
 The labels are written in the page language (set from React with `SceneEngine.setLocale`).
 
+The munitions scene builds these objects itself (see [ADR 0001](adr/0001-code-built-models-win-over-the-package.md)).
+The package says where they are, how large and which way they face; everything else about its versions doesn't show:
+
+- the **burst casing** (`PROP_Shell_155mm_01`, and its two copies in the pile): `casing`. The highlight's camera still
+  frames the package's own box. Mussels placed on it move onto the new steel;
+- **mussels** (`VEG_Mussel_*`): `singleMussels`, one shell per placement, in the meadow's shape and colours;
+- **sugar kelp** (`VEG_SugarKelp_*`): `kelp`;
+- the **bushes** (`VEG_MunBush_*`, `VEG_RedBush_*`, `VEG_RedAlgae_*`, `VEG_Bladderwrack_*`): `bushes`;
+- the **stones** (`ENV_Stones`, `ENV_Stones_Ch2`): the meadow's `boulders`, one draw call per chapter. Plants on a stone
+  move with its surface (`ModuleInstance.settle`);
+- the **starfish** (`VEG_Starfish_Draped_*`): `starfish`. Their arms are laid over whatever is below them when the scene
+  loads.
+
+They get simpler with distance. Plants turn into their next level in the vertex shader before it takes over
+(`modules/patches.ts`, `modules/morph.ts`); casings, boulders and starfish change where it can't be seen.
+
 The S2 seagrass meadow (`seagrass-meadow`, version of 4 Dec 2026) is one site, 3-4 m deep, with a single chapter. Its
 package is the base pack (`seabed_scene.glb`: seabed, stones, pier, monitoring station, planting frames, anchors) and
 the vegetation (`vegetation.glb`, `vegetation_instances.json`), with no close-up packs. Its definition
@@ -67,9 +83,9 @@ hides them; loose leaves and shells shrink away between 4.2 and 6 m. It switches
   planting frames (`VEG_EelgrassShoot*`) get fewer, narrower blades. This departs from the reference viewer on purpose:
   its cards repeated one painted texture and broke up with distance. The package's own eelgrass meshes are only read for
   their height, so a new delivery can move, add or resize clumps, but changes to those meshes' shape don't show;
-- `boulders`: the stones. The package holds plain balls in one mesh (`ENV_Stones`); each is replaced by a boulder of
-  about its size on the same spot, with broken faces, a film of algae and a soft shadow on the sand. Its top stays where it was, because
-  bladderwrack is placed there. A new delivery can move, add or resize stones;
+- `boulders`: the stones, with the module's defaults. The package holds plain balls in one mesh (`ENV_Stones`); each is replaced by a boulder of
+  about its size on the same spot, with broken faces, a film of algae and a soft shadow on the sand. Its top stays
+  where it was, because bladderwrack is placed there. A new delivery can move, add or resize stones;
 - `musselBed`: the mussels shared with munitions, but each `VEG_Mussel*` placement gets a clump of separate shells in
   place of the package's mesh, so dense placements join into a bed. Not every placement is drawn: from about half the
   bed's radius outwards more and more are left out, down to a quarter of those beyond it (all on the pier's piles stay).
@@ -83,9 +99,11 @@ that every mock anchor exists in the base GLB of each scene whose files are in t
 
 The package files live in `public/local/scenes/<slug>/` and ship with the build; when they are there, the app
 uses them for that scene instead of the CMS model, and falls back to the CMS model when they are not. The S1 files
-(`seabed_scene.glb`, `chapter_mine.glb`, `vegetation.glb`, `vegetation_instances.json`, `detail_mine.glb`,
-`detail_casing.glb` and `tex/T_Turf_*.webp`) are committed in `public/local/scenes/munitions/` for the demo, as an
-exception to the no-GLB rule in `.gitignore`. To take a new delivery, copy those files over the old ones and compare
+(`seabed_scene.glb`, `chapter_mine.glb`, `vegetation.glb`, `vegetation_instances.json`, `detail_mine.glb`
+and `tex/T_Turf_*.webp`) are committed in `public/local/scenes/munitions/` for the demo, as an
+exception to the no-GLB rule in `.gitignore`. Two of them differ from the delivery: the mine's darkness in
+`chapter_mine.glb` and `seabed_scene.glb` came as a `_SUN_OCCLUSION` mask and is now vertex colours (see below), so ask
+for those in the next delivery. To take a new delivery, copy those files over the old ones and compare
 against the viewer in the delivery (`python -m http.server` in its folder) before shipping, with
 `npm run snapshots` (it captures every viewpoint and hotspot with a frozen clock and compares two captures pixel by
 pixel; see `scripts/scene-snapshots.ts`). Run it before merging any change to the shared runtime.
@@ -125,8 +143,8 @@ Going over logs a console warning but still loads. Bought assets never go in thi
 
 That limit is per file. What is drawn in one frame, the whole scene together, stays under 120k triangles on desktop and
 100k on phones. The seagrass meadow keeps to it by itself: its grass gets what the rest of the scene leaves. Check it
-with `npm run triangles -- --scene seagrass-meadow --device desktop` (and `phone`), which goes over every viewpoint and
-hotspot with the full drag and zoom range, and checks that plants changing detail level can't be seen. Run it after
+with `npm run triangles -- --scene <slug> --device desktop` (and `phone`), which goes over every viewpoint and hotspot
+with the full drag and zoom range, and checks that nothing can be seen changing its detail level. Run it after
 changing the scene's package, plants or detail levels.
 
 On desktop the first frame also draws the shadows, with every plant still at full detail, so that single frame can go over.

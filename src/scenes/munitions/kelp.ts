@@ -10,7 +10,7 @@ import { seaweed } from '@/engine/underwater/modules/seaweed';
 import { seededRandom } from '@/engine/underwater/random';
 
 /** Where each simpler kelp starts, metres from the camera. */
-export const KELP_SWITCHES = [2.6, 5, 8];
+export const KELP_SWITCHES = [2.6, 6];
 
 /** Half the blade's width (m). */
 const WIDTH = 0.078;
@@ -49,9 +49,8 @@ const calm = (rows: number, ripple: number) =>
 const blade: Patch = {
   grid: [
     [72, 6],
-    [44, 4],
-    [18, 2],
-    [9, 2],
+    [34, 4],
+    [14, 2],
   ],
   at(along, across, out, rows) {
     const t = Math.min(1, Math.max(0, along));
@@ -103,8 +102,7 @@ function holdfast(): Patch[] {
   const stalk: Patch = {
     grid: [
       [7, 6],
-      [3, 4],
-      [2, 2],
+      [3, 3],
       [1, 2],
     ],
     at: tube(STALK, (t) => mix(0.0085, 0.0058, t)),
@@ -126,7 +124,7 @@ function holdfast(): Patch[] {
       new Vector3(0, 1, 0),
     );
     return {
-      grid: [[4, 4], [2, 3], null, null],
+      grid: [[4, 4], [2, 3], null],
       at: tube(line, (t) => mix(0.0042, 0.0024, t)),
       colour: (along) => [mix(0.1, 0.17, along), mix(0.05, 0.1, along), 0.022],
     };
