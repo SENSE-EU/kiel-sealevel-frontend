@@ -1,11 +1,12 @@
 import { Vector2, Vector3 } from 'three';
 import type { SceneModule } from '@/engine/underwater/definition';
+import type { Bed } from './musselBed';
 
 export interface RippleGroundOptions {
   /** Direction the ripple slope points, in the xz plane (crests run across the current). */
   direction: [x: number, z: number];
-  /** The packed-shell floor under the mussel clumps: centre in glTF xz and radius, metres. */
-  musselBed: { centre: [x: number, z: number]; radius: number };
+  /** The packed-shell floor under the mussel clumps. */
+  musselBed: Bed;
 }
 
 // The seabed's vertex colour carries the zones (clean sand, dark meadow floor, mussel-bed shell floor), baked
@@ -38,35 +39,42 @@ const ALBEDO_GLSL = /* glsl */ `
     speck = mix(speck, vec3(0.55, 0.45, 0.3), 1.0 - openSand);                 // meadow floor: brown detritus
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * speck, m * sandK);
   }
-  // mussel bed floor: packed shells between the modelled clumps - elongated dark valves at random headings,
-  // brown growing edges, shell hash between. The bed outline has a ragged edge.
+  // mussel bed floor: the shells packed between the modelled clumps, dark in the gaps and rounded by their
+  // slope below. Further out, where they are smaller than a pixel, their average. It ends, raggedly,
+  // before the last clumps do, so that the rim stands on sand.
+  vec2 bedSlope = vec2(0.0);
   float bedR = length(sp - uMusselBed.xy) / (uMusselBed.z * (1.0 + 0.22 * (vnoise(sp * 1.1) * 2.0 - 1.0)));
-  float bedK = (1.0 - smoothstep(0.62, 0.98, bedR + 0.08 * (vnoise(sp * 9.0) - 0.5)));
+  float bedK = 1.0 - smoothstep(0.4, 0.78, bedR + 0.16 * (vnoise(sp * 9.0) - 0.5));
   if (bedK > 0.0) {
-    vec2 mc = sp * 22.0, mn = floor(mc);
-    float best = 9.0, edge = 0.0, pick = 0.0;
-    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-      vec2 c = mn + vec2(float(i), float(j));
-      vec2 o = c + vec2(h1(c + 1.3), h1(c + 7.1)) - mc;
-      float a = h1(c + 3.7) * 6.2832;
-      vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * o;
-      float e = length(q / vec2(0.62, 0.30));
-      if (e < best) { best = e; pick = h1(c + 11.0); }
+    float near = 1.0 - smoothstep(1.5, 4.4, sDist);
+    vec3 bed = vec3(0.021, 0.023, 0.026) * (0.7 + 0.6 * vnoise(sp * 6.0));
+    if (near > 0.0) {
+      vec2 mc = sp * 34.0, mn = floor(mc), slope = vec2(0.0);
+      float best = 9.0, pick = 0.0;
+      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        vec2 c = mn + vec2(float(i), float(j));
+        vec2 o = c + vec2(h1(c + 1.3), h1(c + 7.1)) - mc;
+        float a = h1(c + 3.7) * 6.2832, along = cos(a) * o.x - sin(a) * o.y, across = sin(a) * o.x + cos(a) * o.y;
+        vec2 q = vec2(along / 0.85, across / (0.42 - 0.16 * along));
+        float e = dot(q, q);
+        if (e < best) { best = e; pick = h1(c + 11.0); slope = -o; }
+      }
+      float shell = 1.0 - smoothstep(0.35, 1.2, best);
+      vec3 valve = mix(vec3(0.02, 0.025, 0.04), vec3(0.042, 0.033, 0.021), step(0.8, pick)) * (0.6 + 0.8 * fract(pick * 7.0));
+      bed = mix(bed, mix(vec3(0.006, 0.007, 0.007), valve, shell), near);
+      bedSlope = slope * shell * near * bedK * 1.3;
     }
-    float shell = 1.0 - smoothstep(0.95, 1.12, best);
-    float lip = smoothstep(0.7, 0.95, best) * shell;
-    vec3 valve = mix(vec3(0.028, 0.031, 0.042), vec3(0.05, 0.042, 0.03), step(0.8, pick));   // some olive juveniles
-    valve = mix(valve, vec3(0.075, 0.058, 0.035), lip * 0.7);
-    vec3 hash = vec3(0.055, 0.054, 0.05) * (0.6 + 0.8 * h1(floor(sp * 90.0)));   // dark shell hash + silt
-    diffuseColor.rgb = mix(diffuseColor.rgb, mix(hash, valve, shell), bedK);
+    bed = mix(bed, vec3(0.09, 0.085, 0.06), 0.35 * smoothstep(0.55, 0.8, vnoise(sp * 3.1 + 7.0)));   // silt settles in patches
+    diffuseColor.rgb = mix(diffuseColor.rgb, bed, bedK);
   }`;
 
 const NORMAL_GLSL = /* glsl */ `
-  if (ripK > 0.0 || sandK > 0.0) {
+  if (ripK > 0.0 || sandK > 0.0 || bedK > 0.0) {
     vec2 g = rdir * cos(rp * 6.2832) * 0.16 * ripK;                              // ripple slope
     const float se = 0.006;
     float g0 = vnoise(sp * 70.0), gx = vnoise((sp + vec2(se, 0.0)) * 70.0), gz = vnoise((sp + vec2(0.0, se)) * 70.0);
     g += vec2(gx - g0, gz - g0) / se * 0.004 * sandK;                            // grain
+    g = g * (1.0 - bedK) - bedSlope;
     normal = normalize(normal + (viewMatrix * vec4(-g.x, 0.0, -g.y, 0.0)).xyz);
   }`;
 

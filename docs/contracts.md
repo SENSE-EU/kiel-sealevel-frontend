@@ -36,7 +36,8 @@ which optional behaviour it has is its **scene definition**, `src/scenes/<slug>/
 - the **scene modules** it switches on, such as the sea-floor shader, the plume, the survey AUV, fish and mussels. A
   module adds GLSL at the named hook points of the shared water shader (`ShaderHooks` in
   `src/engine/underwater/definition.ts`) and contributes vegetation recipes and lifecycle code, and a scene's shaders
-  only contain the modules it uses.
+  only contain the modules it uses. A module that keeps anything between its hooks is listed as a function, called once
+  per visit, because a visit left early goes on loading into the next one.
 
 The shared runtime in `src/engine/underwater/` (`water.ts`, `vegetation.ts`, `scenePackage.ts`) holds what every
 scene has: fog, caustics, light shafts, marine snow, chapters, instanced vegetation and close-up packs.
@@ -55,13 +56,24 @@ The labels are written in the page language (set from React with `SceneEngine.se
 The S2 seagrass meadow (`seagrass-meadow`, version of 4 Dec 2026) is one site, 3-4 m deep, with a single chapter. Its
 package is the base pack (`seabed_scene.glb`: seabed, stones, pier, monitoring station, planting frames, anchors) and
 the vegetation (`vegetation.glb`, `vegetation_instances.json`), with no close-up packs. Its definition
-(`src/scenes/seagrass-meadow/`) uses the `fjord` look, batches vegetation per 4 m cell with distance culling, and
-switches on these modules:
+(`src/scenes/seagrass-meadow/`) uses the `fjord` look and batches vegetation per 4 m cell. Mussels and bladderwrack
+change to simpler copies with distance, made in the browser after the scene shows, and stay in view until the water
+hides them; loose leaves and shells shrink away between 4.2 and 6 m. It switches on these modules:
 
 - `rippleGround`: wave ripples on clean sand, grain, detritus, and the packed-shell floor of the mussel bed (its
   position and the ripple direction are options, not literals);
-- `eelgrass`: painted alpha-tested blade cards with a per-clump tint, and no shadow pass for thin plants;
-- `mussels` (shared with munitions): the mussel shell textures;
+- `meadow`: the seagrass, drawn blade by blade. It takes the position and height of every `VEG_Eelgrass*` clump in the
+  package and grows its own blades there, at 90% of the height, with a darker sea floor under them; young shoots in the
+  planting frames (`VEG_EelgrassShoot*`) get fewer, narrower blades. This departs from the reference viewer on purpose:
+  its cards repeated one painted texture and broke up with distance. The package's own eelgrass meshes are only read for
+  their height, so a new delivery can move, add or resize clumps, but changes to those meshes' shape don't show;
+- `boulders`: the stones. The package holds plain balls in one mesh (`ENV_Stones`); each is replaced by a boulder of
+  about its size on the same spot, with broken faces, a film of algae and a soft shadow on the sand. Its top stays where it was, because
+  bladderwrack is placed there. A new delivery can move, add or resize stones;
+- `musselBed`: the mussels shared with munitions, but each `VEG_Mussel*` placement gets a clump of separate shells in
+  place of the package's mesh, so dense placements join into a bed. Not every placement is drawn: from about half the
+  bed's radius outwards more and more are left out, down to a quarter of those beyond it (all on the pier's piles stay).
+  The clumps share one soft shadow on the sand;
 - `waterSurface`: the surface at 3.6 m with Snell's window, seen from below.
 
 Anchors in the S2 model: viewpoints `vp_meadow` (start), `vp_restoration`, `vp_monitor`, `vp_mussel`; hotspots
@@ -112,6 +124,20 @@ Bake sunlight occlusion on receiving meshes too. The mine chapter seabed carries
 GLB under 10 MB, under 100k triangles, textures up to 2K and compressed. Draco, meshopt and KTX2 are all supported.
 Going over logs a console warning but still loads. Bought assets never go in this repo; `.gitignore` blocks the usual
 3D formats.
+
+That limit is per file. What is drawn in one frame, the whole scene together, stays under 120k triangles on desktop and
+100k on phones. The seagrass meadow keeps to it by itself: its grass gets what the rest of the scene leaves. Check it
+with `npm run triangles -- --scene seagrass-meadow --device desktop` (and `phone`), which goes over every viewpoint and
+hotspot with the full drag and zoom range, and checks that plants changing detail level can't be seen. Run it after
+changing the scene's package, plants or detail levels.
+
+On desktop the first frame also draws the shadows, with every plant still at full detail, so that single frame can go over.
+The check doesn't cover it.
+
+A scene can also list cheaper settings for phones that can't keep up (`phoneQuality` in its stage). The engine steps down
+when frames stay slower than 25 a second, and never back up during a visit.
+
+The canvas is opaque in every scene (`src/engine/createRenderer.ts`), so soft edges never let the page show through.
 
 ## Strapi
 

@@ -17,7 +17,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "contracts:sync": "node ../kiel-sealevel-cms/scripts/sync-contracts.mjs .",
-    "snapshots": "node scripts/scene-snapshots.ts"
+    "snapshots": "node scripts/scene-snapshots.ts",
+    "triangles": "node scripts/scene-triangles.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

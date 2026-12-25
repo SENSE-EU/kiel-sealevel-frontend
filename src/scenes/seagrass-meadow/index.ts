@@ -1,8 +1,11 @@
 import type { SceneDefinition } from '@/engine/underwater/definition';
-import { mussels } from '@/engine/underwater/modules/mussels';
-import { eelgrass } from './eelgrass';
+import { boulders } from './boulders';
+import { LITTER_FADE, meadow } from './meadow';
+import { MUSSEL_SWITCHES, musselBed, type Bed } from './musselBed';
 import { rippleGround } from './rippleGround';
 import { waterSurface } from './waterSurface';
+
+const BED: Bed = { centre: [4.5, 4.5], radius: 1.9 };
 
 export const definition: SceneDefinition = {
   // The `fjord` preset of the 3D team's S2 viewer (4 Dec 2026), and its LOOK. A starting point, still to be
@@ -42,29 +45,42 @@ export const definition: SceneDefinition = {
         [-1.2, 0.6, -2.8, 0.3],
       ],
     },
-    snow: { count: 3000, size: [12, 3, 12] },
+    snow: { count: 1500, size: [12, 3, 12] },
     shadow: { halfSize: 5, far: 25 },
     camera: { near: 0.05, horizontalFov: 61.9, maxVerticalFov: 74 },
     swayScale: 0.25,
+    // Each step gives up some of both, because either can be what holds a phone back.
+    phoneQuality: [
+      { detail: 1, maxPixelRatio: 1.5 },
+      { detail: 0.7, maxPixelRatio: 1.25 },
+      { detail: 0.45, maxPixelRatio: 1 },
+    ],
     focus: [],
     ground: /^ENV_Seabed$/,
     vegetation: {
       cellSize: 4,
-      lod: [
-        [/^VEG_(Shell|EelgrassLitter)/, 6],
-        [/^VEG_(Eelgrass_|EelgrassShoot)/, 8],
-        [/^VEG_Mussel/, 9],
-        [/^VEG_Bladderwrack/, 10.5],
+      lod: [[/^VEG_(Shell|EelgrassLitter)/, LITTER_FADE[1]]],
+      // Simplified, these can stay in view until the water hides them.
+      simplify: [
+        [/^VEG_Mussel/, MUSSEL_SWITCHES.map((from) => ({ from }))],
+        [
+          /^VEG_Bladderwrack/,
+          [
+            { from: 4, ratio: 0.5 },
+            { from: 7, ratio: 0.25 },
+          ],
+        ],
       ],
     },
   },
   modules: [
     rippleGround({
       direction: [0.906, -0.423],
-      musselBed: { centre: [4.5, 4.5], radius: 1.9 },
+      musselBed: BED,
     }),
-    eelgrass,
-    mussels(),
+    meadow,
+    boulders,
+    () => musselBed(BED),
     waterSurface({ height: 3.6, size: 90 }),
   ],
 };
