@@ -96,7 +96,7 @@ const PETALS: readonly Petal[] = [
     from: -82,
     to: -46,
     length: 0.5,
-    bend: 1.15,
+    bend: 0.55,
     twist: -0.16,
     tears: [0.36, 0.16],
   },
