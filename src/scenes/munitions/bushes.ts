@@ -73,18 +73,19 @@ const STANDING: TwigStyle = {
   branches: [6, 3],
   root: [0.062, 0.011, 0.011],
   tip: [0.2, 0.034, 0.03],
+  // Each level's corners are among the ones before, or a twig loses width when it changes over.
   grid: [
     [
-      [7, 4],
+      [8, 3],
       [4, 3],
-      [2, 2],
+      [2, 3],
     ],
     [
       [4, 3],
-      [2, 2],
-      [1, 2],
+      [2, 3],
+      [1, 3],
     ],
-    [[3, 3], [1, 2], null],
+    [[2, 3], [1, 3], null],
   ],
 };
 
