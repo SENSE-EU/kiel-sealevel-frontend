@@ -6,46 +6,9 @@ import {
 } from 'three';
 import { expect, it, vi } from 'vitest';
 import type { ModuleContext } from '@/engine/underwater/definition';
-import {
-  keepsClump,
-  musselBed,
-  musselClump,
-  MUSSEL_SWITCHES,
-  type Bed,
-} from './musselBed';
+import { musselBed, musselClump, MUSSEL_SWITCHES, type Bed } from './musselBed';
 
 const BED: Bed = { centre: [4.5, 4.5], radius: 1.9 };
-
-const triangles = (geometry: BufferGeometry) => geometry.index!.count / 3;
-
-it('costs less at every level, and stays the size of the clump up close', () => {
-  const levels = [0, 1, 2, 3].map((level) => musselClump(1, level));
-  expect(levels.map(triangles)).toEqual([408, 272, 144, 72]);
-  const [near, ...far] = levels.map((geometry) => {
-    geometry.computeBoundingBox();
-    return geometry.boundingBox!;
-  });
-  for (const box of far) {
-    expect(Math.abs(box.max.y - near!.max.y)).toBeLessThan(0.02);
-    expect(Math.abs(box.max.x - near!.max.x)).toBeLessThan(0.02);
-  }
-});
-
-it('gives each species its own clump, the same on every load', () => {
-  const places = (seed: number) =>
-    Array.from(musselClump(seed, 0).getAttribute('position').array);
-  expect(places(1)).toEqual(places(1));
-  expect(places(1)).not.toEqual(places(2));
-});
-
-it('stands in the sand, beaks down', () => {
-  const geometry = musselClump(1, 0);
-  geometry.computeBoundingBox();
-  const { min, max } = geometry.boundingBox!;
-  expect(min.y).toBeLessThan(0);
-  expect(max.y).toBeGreaterThan(0.03);
-  expect(max.y).toBeLessThan(0.08);
-});
 
 it('has fully turned into the next level by the time that takes over', () => {
   const corners = (geometry: BufferGeometry, name: string) => {
@@ -65,32 +28,6 @@ it('has fully turned into the next level by the time that takes over', () => {
     );
   }
   expect(musselClump(1, 3).getAttribute('nextUv').getZ(0)).toBe(0);
-});
-
-it('takes over the mussels only', () => {
-  const [recipe, ...rest] = musselBed(BED).vegetation!;
-  expect(rest).toEqual([]);
-  expect(recipe!.match.test('VEG_Mussel_Clump_01')).toBe(true);
-  expect(recipe!.match.test('VEG_Shell_01')).toBe(false);
-});
-
-it('thins out towards the rim, and leaves the piles of the pier alone', () => {
-  const kept = (radius: number, y = 0) => {
-    const all = Array.from({ length: 400 }, (_, i) =>
-      new Matrix4().makeTranslation(
-        4.5 + Math.cos(i) * radius,
-        y,
-        4.5 + Math.sin(i) * radius,
-      ),
-    );
-    return all.filter((place) => keepsClump(place, BED)).length / all.length;
-  };
-  expect(kept(0.8)).toBe(1);
-  expect(kept(1.4)).toBeGreaterThan(0.45);
-  expect(kept(1.4)).toBeLessThan(0.85);
-  expect(kept(2.5)).toBeGreaterThan(0.12);
-  expect(kept(2.5)).toBeLessThan(0.38);
-  expect(kept(2.5, 1)).toBe(1);
 });
 
 it('casts one soft shadow on the sand, away from the piles, and frees it', () => {

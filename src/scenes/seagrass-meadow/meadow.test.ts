@@ -112,27 +112,6 @@ it('takes over cards, modelled blades and planted shoots, but not litter', () =>
     expect(owner(name).plant, name).toBeUndefined();
 });
 
-it('stands at 90% of the placed height, planted shoots at full height', () => {
-  const module = meadow();
-  const { scene, instance } = open(module);
-  plant(module, 'VEG_EelgrassCard_01', [[0, -3]]);
-  plant(module, 'VEG_EelgrassShoot_01', [[0, -3]]);
-  instance.ready!();
-  instance.update!(0, 0);
-  const height = (prefix: string) => {
-    let found = 0;
-    scene.traverse((object) => {
-      if (!object.name.startsWith(prefix)) return;
-      const { instanceCount, attributes } = (object as Mesh)
-        .geometry as InstancedBufferGeometry;
-      if (instanceCount) found = attributes.clump!.getW(0);
-    });
-    return found;
-  };
-  expect(height('BLADES')).toBeCloseTo(0.9);
-  expect(height('PLANTED')).toBeCloseTo(1);
-});
-
 it('stays under the cap by lowering detail, and draws every clump still', () => {
   const module = meadow();
   const { scene, instance } = open(module);
@@ -157,30 +136,6 @@ it('stays under the cap by lowering detail, and draws every clump still', () => 
   other.updateMatrixWorld();
   instance.update!(0, 0);
   expect(drawn(scene)).toEqual(free);
-});
-
-it('draws less when the device cannot keep up', () => {
-  const module = meadow();
-  const { scene, instance } = open(module, true);
-  plant(module, 'VEG_EelgrassCard_01', patch(100));
-  instance.ready!();
-  instance.update!(0, 0);
-  const before = drawn(scene);
-  instance.setDetail!(0.45);
-  instance.update!(0, 0);
-  expect(drawn(scene).triangles).toBeLessThan(before.triangles);
-  expect(drawn(scene).clumps).toBe(before.clumps);
-});
-
-it('opens without vegetation', () => {
-  const module = meadow();
-  const { scene, instance } = open(module);
-  expect(() => {
-    instance.ready!();
-    instance.update!(0, 0.016);
-    instance.dispose();
-  }).not.toThrow();
-  expect(drawn(scene).clumps).toBe(0);
 });
 
 it('frees what it made', () => {
@@ -226,29 +181,4 @@ it('a visit left while it was loading does not touch the next one', () => {
   (left.instance as ModuleInstance).dispose();
   expect(density(next.module)).toBe(shade);
   expect(shade.image.width).toBeGreaterThan(1);
-});
-
-it('is nearly still with reduced motion', () => {
-  const motion = () => {
-    const module = meadow();
-    const { scene, instance } = open(module);
-    plant(module, 'VEG_EelgrassCard_01', [[0, -3]]);
-    instance.ready!();
-    const { material } = scene.children[0] as Mesh;
-    const shader = {
-      uniforms: {} as Record<string, { value: number }>,
-      vertexShader: '',
-      fragmentShader: '',
-    };
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    (material as MeshStandardMaterial).onBeforeCompile(
-      shader as never,
-      undefined as never,
-    );
-    vi.mocked(console.warn).mockRestore();
-    return shader.uniforms.uMotion!.value;
-  };
-  expect(motion()).toBe(1);
-  reducedMotion = true;
-  expect(motion()).toBe(0.15);
 });

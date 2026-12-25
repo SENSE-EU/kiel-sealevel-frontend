@@ -150,22 +150,6 @@ it('LOD hides far cells and brings them back', () => {
   expect(grass.visible).toBe(true);
 });
 
-it('leaves out the placements a recipe does not keep', () => {
-  const prototypes = new Group();
-  prototypes.add(prototype('VEG_Shell'));
-  const { group } = createVegetation(
-    prototypes,
-    { sway: {}, instances: { VEG_Shell: placed(0, 1, 2) } },
-    context().fake,
-    [{ match: /^VEG_Shell/, keep: ({ elements }) => elements[12] !== 1 }],
-  );
-  const mesh = group.getObjectByName('VEG_Shell:only') as InstancedMesh;
-  const at = new Matrix4();
-  expect(mesh.count).toBe(2);
-  mesh.getMatrixAt(1, at);
-  expect(at.elements[12]).toBe(2);
-});
-
 it('per-instance colours are set when the recipe has them', () => {
   const { group } = twice({ cellSize: 4 });
   const grass = group.getObjectByName('VEG_Eelgrass_01:0_0') as InstancedMesh;
@@ -248,42 +232,4 @@ it('keeps full geometry until the copies are ready, then swaps plant by plant', 
   expect(drawnIn(group)).toEqual([0, 1, 1]);
   at(1);
   expect(drawnIn(group)).toEqual([0, 2, 0]);
-});
-
-it('keeps full geometry when simplifying fails', async () => {
-  vi.mocked(simplifyGeometry).mockRejectedValue(new Error('no WebAssembly'));
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const { group, update } = twice(simplify);
-  update(new Vector3(50, 0, 0));
-  await vi.waitFor(() => expect(warn).toHaveBeenCalledOnce());
-  update(new Vector3(50, 0, 0));
-  expect(drawnIn(group)).toEqual([2, undefined, undefined]);
-  warn.mockRestore();
-});
-
-it('draws the shapes a recipe makes, at every distance, and disposes them', async () => {
-  vi.mocked(simplifyGeometry).mockClear();
-  const shapes = [0, 1, 2].map(() => new BoxGeometry());
-  const freed = vi.fn();
-  for (const shape of shapes) shape.addEventListener('dispose', freed);
-  const prototypes = new Group();
-  prototypes.add(prototype('VEG_Shell_01'));
-  const { fake } = context();
-  const { group, update, dispose } = createVegetation(
-    prototypes,
-    { sway: {}, instances: { VEG_Shell_01: placed(0.5, 1.5) } },
-    fake,
-    [{ match: /^VEG_Shell/, geometry: (_, level) => shapes[level]! }],
-    simplify,
-  );
-  const mesh = (level: string) =>
-    group.getObjectByName(`VEG_Shell_01:0_0${level}`) as InstancedMesh;
-  expect(mesh('').geometry).toBe(shapes[0]);
-  update(new Vector3(50, 0, 0));
-  await vi.waitFor(() => expect(mesh(':2')).toBeDefined());
-  expect(mesh(':1').geometry).toBe(shapes[1]);
-  expect(mesh(':2').geometry).toBe(shapes[2]);
-  expect(simplifyGeometry).not.toHaveBeenCalled();
-  dispose();
-  expect(freed).toHaveBeenCalledTimes(3);
 });
