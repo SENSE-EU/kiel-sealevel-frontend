@@ -103,15 +103,24 @@ uses them for that scene instead of the CMS model, and falls back to the CMS mod
 and `tex/T_Turf_*.webp`) are committed in `public/local/scenes/munitions/` for the demo, as an
 exception to the no-GLB rule in `.gitignore`. Two of them differ from the delivery: the mine's darkness in
 `chapter_mine.glb` and `seabed_scene.glb` came as a `_SUN_OCCLUSION` mask and is now vertex colours (see below), so ask
-for those in the next delivery. To take a new delivery, copy those files over the old ones and compare
+for those in the next delivery. The files are also smaller than delivered: `npm run clean:scenes`
+(`scripts/clean-scenes.ts`) takes out the models and textures that code replaces, keeping the name, place and box of
+each, and halves the sand's normal texture, which is finer than anyone can see. To take a new delivery, copy those files
+over the old ones, run it again (`package.test.ts` fails until then) and compare
 against the viewer in the delivery (`python -m http.server` in its folder) before shipping, with
 `npm run snapshots` (it captures every viewpoint and hotspot with a frozen clock and compares two captures pixel by
 pixel; see `scripts/scene-snapshots.ts`). Run it before merging any change to the shared runtime.
 
+On a pull request GitHub does that for every scene in `src/scenes/registry.ts`, against the branch it merges into
+(`.github/workflows/pictures.yml`). A scene that looks different fails, unless the pull request changes that scene's own
+files (`src/scenes/<slug>/` or `public/local/scenes/<slug>/`): then the pictures are only shown. They are in the run's
+artifacts, before and after side by side in `pr/index.html`.
+
 ### Taking a new scene
 
 1. Copy the delivery's files to `public/local/scenes/<slug>/` (base GLB, vegetation GLB and JSON, any close-up packs).
-   Add an entry to `src/scenes/registry.ts`.
+   Add an entry to `src/scenes/registry.ts`. Once code replaces some of its models, list them in
+   `scripts/clean-scenes.ts` and run `npm run clean:scenes`.
 2. Paste the reference viewer's `WATER` preset (and its `LOOK` extras) into a new `src/scenes/<slug>/index.ts`, with
    the stage values from the viewer.
 3. Diff the reference viewer against the closest existing scene's viewer to find what is new, and write each

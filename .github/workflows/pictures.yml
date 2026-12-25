@@ -1,0 +1,89 @@
+name: Compare scene pictures
+
+# Takes a picture of every scene at every viewpoint and hotspot, with and without the pull request. A scene that
+# looks different fails, unless the pull request changes that scene's own files: then its pictures are only shown.
+# The pictures are in the run's artifacts: open pr/index.html.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pictures-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scenes:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: List the scenes, if anything they are drawn with changed
+        id: list
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- src public/local index.html package-lock.json vite.config.ts scripts/scene-snapshots.ts .github/workflows/pictures.yml; then
+            echo 'list=[]' >> "$GITHUB_OUTPUT"
+          else
+            node -e "import('./src/scenes/registry.ts').then((scenes) => console.log('list=' + JSON.stringify(scenes.registeredSlugs())))" >> "$GITHUB_OUTPUT"
+          fi
+
+  pictures:
+    needs: scenes
+    if: needs.scenes.outputs.list != '[]'
+    runs-on: ubuntu-latest
+    # Without a graphics card one scene takes several minutes.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        scene: ${{ fromJSON(needs.scenes.outputs.list) }}
+    env:
+      SCENE: ${{ matrix.scene }}
+    steps:
+      # The pull request merged into main, and in ../main what it was merged into.
+      - uses: actions/checkout@v4
+        with:
+          path: pr
+          fetch-depth: 2
+      - run: git worktree add ../main HEAD^1
+        working-directory: pr
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: pr/package-lock.json
+      - run: npm ci --prefix pr && npm ci --prefix main
+      - run: npx playwright install --with-deps chromium
+        working-directory: pr
+      - name: Take the pictures
+        working-directory: pr
+        run: |
+          if [ ! -d "../main/src/scenes/$SCENE" ]; then
+            echo "### $SCENE: new, nothing to compare with" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          (cd ../main && npm run dev:mock -- --port 5301 --strictPort) &
+          npm run dev:mock -- --port 5302 --strictPort &
+          for port in 5301 5302; do
+            curl --silent --fail --output /dev/null --retry 60 --retry-delay 1 --retry-connrefused "http://localhost:$port/"
+          done
+
+          npm run snapshots -- --scene "$SCENE" --base http://localhost:5301 --out ../pictures/main
+
+          own=()
+          if ! git diff --quiet HEAD^1 HEAD -- "src/scenes/$SCENE" "public/local/scenes/$SCENE"; then own=(--changes-ok); fi
+          npm run snapshots -- --scene "$SCENE" --base http://localhost:5302 --out ../pictures/pr --compare ../pictures/main --limit 0.05 "${own[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.scene }}
+          path: pictures/
+          if-no-files-found: ignore
+          retention-days: 14
