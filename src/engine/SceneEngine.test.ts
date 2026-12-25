@@ -5,17 +5,22 @@ import { loadScenePackage } from './underwater/scenePackage';
 
 const loop: { current: ((time: number) => void) | null } = { current: null };
 vi.mock('./createRenderer', () => ({
-  createRenderer: () => ({
-    domElement: { style: {}, remove() {} },
-    setPixelRatio() {},
-    getPixelRatio: () => 1,
-    setSize() {},
-    setAnimationLoop(callback: ((time: number) => void) | null) {
-      loop.current = callback;
-    },
-    render() {},
-    dispose() {},
-  }),
+  createRenderer: () => {
+    const context = { deleteTexture() {} };
+    return {
+      domElement: Object.assign(new EventTarget(), { style: {}, remove() {} }),
+      setPixelRatio() {},
+      getPixelRatio: () => 1,
+      setSize() {},
+      setAnimationLoop(callback: ((time: number) => void) | null) {
+        loop.current = callback;
+      },
+      render() {},
+      dispose() {},
+      context,
+      getContext: () => context,
+    };
+  },
 }));
 vi.mock('./environment', () => ({
   createEnvironment: () => ({ update() {}, dispose() {} }),
@@ -123,4 +128,56 @@ it('holds the clock when a frozen time is set', async () => {
   } finally {
     engine.dispose();
   }
+});
+
+it('reports a lost WebGL context, keeps it restorable and stops listening on request', () => {
+  vi.stubGlobal('window', {
+    devicePixelRatio: 1,
+    matchMedia: () => ({ matches: false }),
+  });
+  vi.stubGlobal('document', { hidden: false });
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const container = Object.assign(new EventTarget(), {
+    append() {},
+    clientWidth: 0,
+    clientHeight: 0,
+  });
+  const engine = new SceneEngine(
+    container as unknown as HTMLElement,
+    'munitions',
+  );
+  const { renderer } = engine as unknown as {
+    renderer: {
+      domElement: EventTarget;
+      context: { deleteTexture: () => void };
+    };
+  };
+  const canvas = renderer.domElement;
+  const deleteTexture = renderer.context.deleteTexture;
+  const lost = vi.fn();
+  const restored = vi.fn();
+  try {
+    const stop = engine.onContextLoss(lost, restored);
+    const loss = new Event('webglcontextlost', { cancelable: true });
+    canvas.dispatchEvent(loss);
+    expect(lost).toHaveBeenCalledOnce();
+    // The browser only offers a context back when the loss was cancelled.
+    expect(loss.defaultPrevented).toBe(true);
+    canvas.dispatchEvent(new Event('webglcontextrestored'));
+    expect(restored).toHaveBeenCalledOnce();
+
+    stop();
+    canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+    expect(lost).toHaveBeenCalledOnce();
+  } finally {
+    engine.dispose();
+  }
+  // What died with the lost context isn't freed again on the restored one.
+  expect(renderer.context.deleteTexture).not.toBe(deleteTexture);
 });

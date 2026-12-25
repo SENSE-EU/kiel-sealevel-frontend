@@ -108,6 +108,136 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+.page-route-card--full-width {
+  grid-column: 1 / -1;
+}
+
+/*
+ * CMS pages use the 1280 × 720 composition as their desktop baseline. Scaling
+ * the shell keeps its card, control, and type proportions consistent on larger
+ * displays while leaving the landing page, 3D scenes, and mobile untouched.
+ */
+@media (min-width: 768px) {
+  @supports (zoom: calc(100vw / 1280px)) {
+    .page-route-viewport {
+      --page-route-scale: min(
+        1.5,
+        max(1, min(calc(100vw / 1280px), calc(100dvh / 720px)))
+      );
+      padding: calc(1rem * var(--page-route-scale));
+    }
+
+    .page-route-shell {
+      zoom: var(--page-route-scale);
+      min-height: calc(100dvh / var(--page-route-scale) - 2rem);
+    }
+  }
+}
+
+/*
+ * Tablets need room for a readable card body and partner names, but their
+ * portrait width is not enough for the desktop two-column content layout.
+ * The short, squarer large-tablet range uses the same proportions without
+ * affecting the 16:9 desktop composition.
+ */
+@media (min-width: 768px) and (max-width: 1279px),
+  (min-width: 1280px) and (max-width: 1440px) and (max-aspect-ratio: 3 / 2) {
+  .page-route-content-grid {
+    gap: 1rem;
+  }
+
+  .page-route-card {
+    padding: 1rem 1.25rem;
+  }
+
+  .page-route-card-title,
+  .page-route-partners-title {
+    font-size: 1.25rem;
+    line-height: 1.35;
+  }
+
+  .page-route-card-body .page-route-rich-text,
+  .page-route-card-body .page-route-preview {
+    font-size: 0.9375rem;
+    line-height: 1.5rem;
+  }
+
+  .page-route-partner-card {
+    padding: 1rem;
+  }
+
+  .page-route-partner-name {
+    font-size: 0.875rem;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1279px) and (orientation: portrait),
+  (min-width: 1280px) and (max-width: 1440px) and (max-aspect-ratio: 3 / 2) and (orientation: portrait) {
+  .page-route-content-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page-route-partners-section {
+    grid-column: 1 / -1;
+  }
+
+  [data-partner-count='3'] .page-route-partner-item,
+  [data-partner-count='4'] .page-route-partner-item {
+    width: calc((100% - 0.75rem) / 2);
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1279px) and (orientation: landscape),
+  (min-width: 1280px) and (max-width: 1440px) and (max-aspect-ratio: 3 / 2) and (orientation: landscape) {
+  [data-partner-count='4'] .page-route-partner-item {
+    width: calc((100% - 1.5rem) / 3);
+  }
+}
+
+/* Short portrait tablets still need all collapsed cards and partners in view. */
+@media (min-width: 768px) and (max-width: 1279px) and (max-height: 1100px) and (orientation: portrait) {
+  .page-route-card {
+    padding-block: 0.75rem;
+  }
+
+  .page-route-card-body .page-route-rich-text,
+  .page-route-card-body .page-route-preview {
+    line-height: 1.375rem;
+  }
+
+  .page-route-card-body .page-route-preview {
+    -webkit-line-clamp: 2;
+  }
+}
+
+/* Disclosure cards stay compact on mobile and tablet, but show complete CMS rich text on desktop. */
+.page-route-disclosure-full {
+  display: none;
+}
+
+.page-route-disclosure.is-expanded .page-route-disclosure-full {
+  display: block;
+}
+
+.page-route-disclosure.is-expanded .page-route-preview {
+  display: none;
+}
+
+@media (min-width: 1441px), (min-width: 1280px) and (aspect-ratio > 3 / 2) {
+  .page-route-content-grid {
+    align-items: stretch;
+  }
+
+  .page-route-disclosure .page-route-disclosure-full {
+    display: block;
+  }
+
+  .page-route-disclosure .page-route-preview,
+  .page-route-disclosure-toggle {
+    display: none;
+  }
+}
+
 ::selection {
   background: var(--color-signal);
   color: var(--color-abyss);
