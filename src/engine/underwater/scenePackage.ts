@@ -17,6 +17,7 @@ import {
 import { disposeObject } from '../disposeObject';
 import { createLoader } from '../loadModel';
 import type { SceneLook } from '../SceneLook';
+import { breathe } from './breathe';
 import type { Overlay } from './effects';
 import type { ScenePackage } from '@/scenes/types';
 import type {
@@ -82,8 +83,12 @@ export function runModules(instances: readonly ModuleInstance[]) {
     setStage(centre: Vector3) {
       for (const instance of instances) instance.setStage?.(centre);
     },
-    prepare(pack: Object3D, kind: 'pack' | 'detail' = 'pack') {
-      for (const instance of instances) instance.prepare?.(pack, kind);
+    async prepare(pack: Object3D, kind: 'pack' | 'detail' = 'pack') {
+      for (const instance of instances) {
+        if (!instance.prepare) continue;
+        instance.prepare(pack, kind);
+        if (kind === 'pack') await breathe();
+      }
     },
     /** Lets the modules move the plants (`VEG_*`) that stand on something they rebuilt. */
     settle({ instances: placements }: VegetationData) {
@@ -99,8 +104,12 @@ export function runModules(instances: readonly ModuleInstance[]) {
         }
       }
     },
-    ready() {
-      for (const instance of instances) instance.ready?.();
+    async ready() {
+      for (const instance of instances) {
+        if (!instance.ready) continue;
+        instance.ready();
+        await breathe();
+      }
     },
     setDetail(share: number) {
       for (const instance of instances) instance.setDetail?.(share);
@@ -229,7 +238,7 @@ export async function loadScenePackage(
   // The chapter-2 sea floor shares chapter 1's materials: patch each material once.
   const waterized = new WeakSet<MeshStandardMaterial>();
   /** Water, shadows and chapters for a freshly loaded pack. */
-  function prepare(pack: Object3D) {
+  async function prepare(pack: Object3D) {
     pack.traverse((object) => {
       const mesh = object as Mesh;
       if (!mesh.isMesh) return;
@@ -245,7 +254,7 @@ export async function loadScenePackage(
         context.waterize(material, { sand });
       }
     });
-    modules.prepare(pack);
+    await modules.prepare(pack);
     pack.updateMatrixWorld(true);
     pack.traverse((object) => {
       // The skirt runs under every chapter, so it is always drawn.
@@ -259,7 +268,7 @@ export async function loadScenePackage(
     throw error;
   });
   root.add(base.scene);
-  prepare(base.scene);
+  await prepare(base.scene);
 
   const [, vegetation] = await Promise.all([
     Promise.all(
@@ -268,7 +277,7 @@ export async function loadScenePackage(
         try {
           const gltf = await load(chapter.pack);
           root.add(gltf.scene);
-          prepare(gltf.scene);
+          await prepare(gltf.scene);
         } catch (error) {
           console.error(`[scene] Chapter pack ${chapter.pack} failed`, error);
         }
@@ -288,6 +297,7 @@ export async function loadScenePackage(
   ]);
 
   if (vegetation) modules.settle(vegetation[1]);
+  await breathe();
   const plants = vegetation
     ? createVegetation(
         vegetation[0].scene,
@@ -310,7 +320,7 @@ export async function loadScenePackage(
   );
   let disposed = false;
 
-  modules.ready();
+  await modules.ready();
   stage.focus.forEach(([name, radius], i) => {
     const node = findObject(name);
     const slot = uniforms.uFocus.value[i];
@@ -409,7 +419,7 @@ export async function loadScenePackage(
         // Modules may swap what a pack holds for their own objects (the fouling shells); those stay.
         const delivered = new Set<Object3D>();
         gltf.scene.traverse((object) => delivered.add(object));
-        modules.prepare(gltf.scene, 'detail');
+        await modules.prepare(gltf.scene, 'detail');
         const drop: Mesh[] = [];
         const swaps: [
           MeshStandardMaterial,

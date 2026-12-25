@@ -70,13 +70,19 @@ const GROUND_ALBEDO_GLSL = /* glsl */ `
   turfCol *= 0.3 + 1.7 * tv1 * tv1 + 0.25 * tv1;
   turfCol = mix(turfCol, turfCol * vec3(0.95, 1.55, 1.05), smoothstep(0.50, 0.80, tv2));
   turfCol = mix(turfCol, turfCol * vec3(1.6, 0.75, 0.75), smoothstep(0.45, 0.15, tv2) * 0.9);
+  // The darkness under the mine is in the vertex colours. The sand has it already, the turf doesn't.
+  vec3 light = vec3(1.0);
+#if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+  light = vColor.rgb;
+#endif
+  turfCol *= light;
   float bush = smoothstep(0.03, 0.2, th);
   float core = smoothstep(0.45, 0.95, dens);
   vec3 gapCol = diffuseColor.rgb * vec3(0.52, 0.43, 0.32);
   gapCol = mix(gapCol, turfCol * 0.45, core);
   float twig = smoothstep(0.35, 0.7, tl) * bush;
   float rsel = smoothstep(0.50, 0.70, vnoise(sp * 3.4 + 17.3) * 0.65 + vnoise(sp * 9.0 + 2.2) * 0.35);
-  vec3 redLine = vec3(0.30, 0.035, 0.028) * (0.6 + 0.4 * torm.r);
+  vec3 redLine = light * vec3(0.30, 0.035, 0.028) * (0.6 + 0.4 * torm.r);
   float ang = vnoise(sp * 0.7 + 41.0) * 6.283;
   mat2 RL = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
   vec2 rq = RL * sp;

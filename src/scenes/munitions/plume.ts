@@ -146,8 +146,7 @@ const PLUME_PARTICLE_GLSL = {
 };
 
 /**
- * Hotspot 2: always, the exposed fill in the casing mouth, a torn rim and a few lumps on the sediment.
- * While the hotspot is shown: the amber trail on the floor (in the water shaders), flecks lifting off the
+ * Hotspot 2, while it is shown: the amber trail on the floor (in the water shaders), flecks lifting off the
  * fill, haze drifting along the trail, the mussels in its path glowing, and the label.
  */
 function createPlume(

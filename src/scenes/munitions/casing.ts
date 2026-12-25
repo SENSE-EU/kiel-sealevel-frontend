@@ -14,6 +14,7 @@ import { disposeObject } from '@/engine/disposeObject';
 import type { SceneModule } from '@/engine/underwater/definition';
 import { editShader, extendMaterial } from '@/engine/underwater/modules/morph';
 import { SURFACE_NOISE_GLSL } from '@/engine/underwater/modules/surfaceNoise';
+import { trianglesNear } from '@/engine/underwater/modules/trianglesNear';
 import { casingGeometry, FAR, MIDDLE, NEAR, PART } from './casingShape';
 
 /** The model's size: its units are this many metres. */
@@ -138,6 +139,11 @@ function floorAround(casing: Mesh, root: Object3D) {
     )
       ground.push(object as Mesh);
   });
+  const near = trianglesNear(
+    ground,
+    new Vector3().setFromMatrixPosition(casing.matrixWorld),
+    4 * SCALE,
+  );
   const ray = new Raycaster();
   const down = new Vector3(0, 0, 1).transformDirection(casing.matrixWorld);
   const [columns, rows] = [7, 11];
@@ -149,7 +155,7 @@ function floorAround(casing: Mesh, root: Object3D) {
       -3,
     ).applyMatrix4(casing.matrixWorld);
     ray.set(from, down);
-    const hit = ray.intersectObjects(ground, false)[0];
+    const hit = ray.intersectObject(near, false)[0];
     return hit ? 3 - hit.distance / SCALE : 0;
   });
   return (x: number, y: number) => {
@@ -172,6 +178,8 @@ function floorAround(casing: Mesh, root: Object3D) {
   };
 }
 
+/** From how far away (m) the casing visitors can go up to needs less detail. */
+const MIDDLE_FROM = 3;
 /** Mussels this near the tube's axis (in its units) grow on it. */
 const ON_CASING = 0.62;
 /** A mussel stands up from the steel at least this much (radians). */
@@ -182,8 +190,6 @@ const LEAST_RISE = 0.3;
  * where the pile has the same model. The package says where they lie; mussels move onto the new steel.
  * Made afresh for every visit, because it keeps the casings it finds.
  */
-/** From how far away (m) the casing visitors can go up to needs less detail. */
-const MIDDLE_FROM = 3;
 
 export function casing(name: string): SceneModule {
   return {

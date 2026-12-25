@@ -1,9 +1,7 @@
 import {
   BufferAttribute,
   BufferGeometry,
-  InstancedMesh,
   MathUtils,
-  Matrix4,
   Mesh,
   MeshStandardMaterial,
   Raycaster,
@@ -15,6 +13,7 @@ import { createDetailGroup } from '@/engine/underwater/modules/detailGroup';
 import { editShader, extendMaterial } from '@/engine/underwater/modules/morph';
 import { splitParts } from '@/engine/underwater/modules/splitParts';
 import { SURFACE_NOISE_GLSL } from '@/engine/underwater/modules/surfaceNoise';
+import { trianglesNear } from '@/engine/underwater/modules/trianglesNear';
 import { seededRandom } from '@/engine/underwater/random';
 
 /**
@@ -41,60 +40,6 @@ const SKIN: readonly Rgb[] = [
   [0.29, 0.105, 0.028],
   [0.18, 0.036, 0.03],
 ];
-
-/** The triangles near a point, as one mesh to look down on. */
-function gather(supports: readonly Mesh[], centre: Vector3, reach: number) {
-  const corners: number[] = [];
-  const at = new Matrix4();
-  const triangle = [new Vector3(), new Vector3(), new Vector3()];
-  const local = new Vector3();
-  for (const mesh of supports) {
-    const { geometry } = mesh;
-    const position = geometry.getAttribute('position');
-    const { index, drawRange } = geometry;
-    geometry.computeBoundingSphere();
-    const sphere = geometry.boundingSphere!;
-    const copies = mesh instanceof InstancedMesh ? mesh.count : 1;
-    for (let copy = 0; copy < copies; copy++) {
-      at.identity();
-      if (mesh instanceof InstancedMesh) mesh.getMatrixAt(copy, at);
-      at.premultiply(mesh.matrixWorld);
-      const scale = at.getMaxScaleOnAxis();
-      local.copy(sphere.center).applyMatrix4(at);
-      if (local.distanceTo(centre) > sphere.radius * scale + reach) continue;
-      const count = Math.min(
-        (index ?? position).count,
-        drawRange.start + drawRange.count,
-      );
-      for (let i = drawRange.start; i < count; i += 3) {
-        let near = false;
-        triangle.forEach((corner, k) => {
-          corner
-            .fromBufferAttribute(position, index ? index.getX(i + k) : i + k)
-            .applyMatrix4(at);
-        });
-        for (const axis of ['x', 'y', 'z'] as const) {
-          const [a, b, c] = triangle.map((corner) => corner[axis]) as [
-            number,
-            number,
-            number,
-          ];
-          near =
-            Math.min(a, b, c) < centre[axis] + reach &&
-            Math.max(a, b, c) > centre[axis] - reach;
-          if (!near) break;
-        }
-        if (near) for (const corner of triangle) corners.push(...corner);
-      }
-    }
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute(
-    'position',
-    new BufferAttribute(new Float32Array(corners), 3),
-  );
-  return new Mesh(geometry);
-}
 
 /** The middle line of an arm on the surface, with the way up at each point. */
 interface Line {
@@ -436,7 +381,7 @@ export function starfish(): SceneModule {
               const size =
                 2 *
                 Math.max(...points.map((point) => point.distanceTo(centre)));
-              const support = gather(supports, centre, size * 0.9);
+              const support = trianglesNear(supports, centre, size * 0.9);
               const star = plan({ centre, up, size }, support, seed);
               support.geometry.dispose();
               return {

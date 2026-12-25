@@ -1,5 +1,6 @@
 import {
   BufferAttribute,
+  type BufferGeometry,
   IcosahedronGeometry,
   MathUtils,
   Mesh,
@@ -14,6 +15,7 @@ import { seededRandom } from '@/engine/underwater/random';
 import { createDetailGroup } from './detailGroup';
 import { shadeMap } from './shadeMap';
 import { splitParts } from './splitParts';
+import { trianglesNear } from './trianglesNear';
 
 type Rgb = readonly [number, number, number];
 
@@ -82,7 +84,8 @@ const SUNK = 0.07;
 export interface Stone {
   centre: Vector3;
   half: Vector3;
-  surface: { direction: Vector3; radius: number }[];
+  /** x, y, z and radius of each, one after the other. */
+  surface: Float64Array;
 }
 
 /** The package's stones, taken out of their mesh. */
@@ -92,21 +95,23 @@ const splitStones = (mesh: Mesh): Stone[] =>
     const high = points.reduce((a, b) => a.clone().max(b));
     const centre = low.clone().add(high).multiplyScalar(0.5);
     const half = high.sub(low).multiplyScalar(0.5);
-    const surface = points.map((point) => {
+    const surface = new Float64Array(points.length * 4);
+    points.forEach((point, i) => {
       const direction = point.clone().sub(centre).divide(half);
       const radius = direction.length();
-      return { direction: direction.divideScalar(radius), radius };
+      surface.set([...direction.divideScalar(radius), radius], i * 4);
     });
     return { centre, half, surface };
   });
 
 /** The stone's own radius in a direction, on its unit ball, without the package's facets. */
-function radiusOf(stone: Pick<Stone, 'surface'>, direction: Vector3) {
+function radiusOf({ surface }: Pick<Stone, 'surface'>, { x, y, z }: Vector3) {
   let sum = 0;
   let weights = 0;
-  for (const { direction: other, radius } of stone.surface) {
-    const weight = Math.exp(14 * (direction.dot(other) - 1));
-    sum += weight * radius;
+  for (let i = 0; i < surface.length; i += 4) {
+    const facing = x * surface[i]! + y * surface[i + 1]! + z * surface[i + 2]!;
+    const weight = Math.exp(14 * (facing - 1));
+    sum += weight * surface[i + 3]!;
     weights += weight;
   }
   return sum / weights;
@@ -242,6 +247,22 @@ const TURN = 2.63;
 const squat = (up: number) =>
   (Math.abs(up) ** 3 + (1 - up * up) ** 1.5) ** (-1 / 3);
 
+/** Balls to shape boulders from, by detail: the same few serve them all. */
+function createBalls() {
+  const balls = new Map<number, BufferGeometry>();
+  return (detail: number) => {
+    let ball = balls.get(detail);
+    if (!ball) {
+      ball = new IcosahedronGeometry(1, detail);
+      ball.deleteAttribute('normal');
+      ball.deleteAttribute('uv');
+      ball = mergeVertices(ball, 1e-4);
+      balls.set(detail, ball);
+    }
+    return ball.clone();
+  };
+}
+
 /**
  * A glacial boulder on the spot, and about the size, of one of the package's stones: worn round, with a few
  * broad faces broken off its sides and cracks between them. Its top stays where it was, because seaweed grows
@@ -251,7 +272,7 @@ const squat = (up: number) =>
 function createBoulder(
   stone: Stone,
   seed: number,
-  detail: number,
+  geometry: BufferGeometry,
   sandAt: (x: number, z: number) => number,
   { round: roundness, broken }: Pick<BoulderOptions, 'round' | 'broken'>,
 ) {
@@ -300,10 +321,6 @@ function createBoulder(
     };
   };
 
-  const ball = new IcosahedronGeometry(1, detail);
-  ball.deleteAttribute('normal');
-  ball.deleteAttribute('uv');
-  const geometry = mergeVertices(ball, 1e-4);
   const position = geometry.getAttribute('position');
   const data = new Float32Array(position.count * 3);
   const direction = new Vector3();
@@ -341,36 +358,48 @@ function createBoulder(
 const ON_STONE = 0.05;
 
 /** Moves plants from the package's stones onto the boulders, along the line from the middle of the stone. */
-function createSettler(sets: { stones: Stone[]; before: Mesh; after: Mesh }[]) {
+function createSettler(
+  sets: { stones: Stone[]; before: Mesh; after: Mesh[] }[],
+) {
   const ray = new Raycaster();
   const at = new Vector3();
+  const all = sets.flatMap(({ stones, before, after }) =>
+    stones.map((stone, i) => ({
+      stone,
+      before,
+      after: after[i]!,
+      /** What of the package's mesh is this stone. Looked up when the first plant needs it. */
+      near: null as Mesh | null,
+    })),
+  );
   return (placement: Matrix4) => {
     at.setFromMatrixPosition(placement);
-    for (const { stones, before, after } of sets)
-      for (const { centre, half } of stones) {
-        const out = at.clone().sub(centre);
-        const away = Math.hypot(out.x / half.x, out.y / half.y, out.z / half.z);
-        if (away > 1.4 || out.y < 0) continue;
-        const reach = half.length() * 2;
-        ray.set(
-          out.clone().setLength(reach).add(centre),
-          out.clone().normalize().negate(),
-        );
-        const surface = (mesh: Mesh) =>
-          ray
-            .intersectObject(mesh, false)
-            .map(({ distance }) => reach - distance)
-            .filter((radius) => radius > 0)
-            .sort(
-              (a, b) => Math.abs(a - out.length()) - Math.abs(b - out.length()),
-            )[0];
-        const was = surface(before);
-        const now = surface(after);
-        if (was === undefined || now === undefined) continue;
-        if (Math.abs(was - out.length()) > ON_STONE) continue;
-        placement.setPosition(at.addScaledVector(out.normalize(), now - was));
-        return;
-      }
+    for (const entry of all) {
+      const { centre, half } = entry.stone;
+      const out = at.clone().sub(centre);
+      const away = Math.hypot(out.x / half.x, out.y / half.y, out.z / half.z);
+      if (away > 1.4 || out.y < 0) continue;
+      const reach = half.length() * 2;
+      ray.set(
+        out.clone().setLength(reach).add(centre),
+        out.clone().normalize().negate(),
+      );
+      const surface = (mesh: Mesh) =>
+        ray
+          .intersectObject(mesh, false)
+          .map(({ distance }) => reach - distance)
+          .filter((radius) => radius > 0)
+          .sort(
+            (a, b) => Math.abs(a - out.length()) - Math.abs(b - out.length()),
+          )[0];
+      entry.near ??= trianglesNear([entry.before], centre, half.length());
+      const was = surface(entry.near);
+      const now = surface(entry.after);
+      if (was === undefined || now === undefined) continue;
+      if (Math.abs(was - out.length()) > ON_STONE) continue;
+      placement.setPosition(at.addScaledVector(out.normalize(), now - was));
+      return;
+    }
   };
 }
 
@@ -485,6 +514,7 @@ export function boulders(options: Partial<BoulderOptions> = {}): SceneModule {
           });
           if (!meshes.length) return;
           let seed = 0;
+          const ball = createBalls();
           const sets = meshes.map((before) => {
             const all = splitStones(before);
             const sand = groundUnder(all, grounds);
@@ -495,15 +525,21 @@ export function boulders(options: Partial<BoulderOptions> = {}): SceneModule {
                 levels: levels((stone.half.x + stone.half.z) / 2).map(
                   ({ from, detail }) => ({
                     from,
-                    geometry: createBoulder(stone, seed, detail, sand[i]!, {
-                      round,
-                      broken,
-                    }),
+                    geometry: createBoulder(
+                      stone,
+                      seed,
+                      ball(detail),
+                      sand[i]!,
+                      {
+                        round,
+                        broken,
+                      },
+                    ),
                   }),
                 ),
               };
             });
-            const after = (together ? [made] : made.map((one) => [one])).map(
+            (together ? [made] : made.map((one) => [one])).forEach(
               (group, i) => {
                 const drawn = createDetailGroup(group);
                 shown.push(drawn);
@@ -511,12 +547,15 @@ export function boulders(options: Partial<BoulderOptions> = {}): SceneModule {
                 mesh.name = `${before.name.replace('Stones', 'Boulders')}:${i}`;
                 mesh.receiveShadow = mesh.castShadow = true;
                 before.parent!.add(mesh);
-                return mesh;
               },
             );
             before.removeFromParent();
             before.geometry.dispose();
-            return { stones: all, before, after: after[0]! };
+            return {
+              stones: all,
+              before,
+              after: made.map(({ levels }) => new Mesh(levels[0]!.geometry)),
+            };
           });
           uBoulderShade.value.dispose();
           uBoulderShade.value = contactShade(
