@@ -88,7 +88,7 @@ const PETALS: readonly Petal[] = [
     from: -46,
     to: 20,
     length: 0.5,
-    bend: 0.2,
+    bend: 0.14,
     twist: 0.03,
     tears: [0.16, 0.45],
   },
@@ -96,15 +96,15 @@ const PETALS: readonly Petal[] = [
     from: -82,
     to: -46,
     length: 0.5,
-    bend: 1.3,
-    twist: -0.22,
+    bend: 0.78,
+    twist: -0.16,
     tears: [0.36, 0.16],
   },
   {
     from: -126,
     to: -82,
     length: 0.56,
-    bend: 0.14,
+    bend: 0.08,
     twist: 0.05,
     tears: [0.5, 0.36],
   },
@@ -112,7 +112,7 @@ const PETALS: readonly Petal[] = [
     from: -164,
     to: -126,
     length: 0.46,
-    bend: 0.4,
+    bend: 0.24,
     twist: 0.12,
     tears: [0.25, 0.5],
   },
@@ -120,15 +120,15 @@ const PETALS: readonly Petal[] = [
     from: -200,
     to: -164,
     length: 0.34,
-    bend: 0.85,
-    twist: -0.2,
+    bend: 0.48,
+    twist: -0.15,
     tears: [0.3, 0.25],
   },
   {
     from: -262,
     to: -200,
     length: 0.5,
-    bend: 0.16,
+    bend: 0.1,
     twist: 0,
     tears: [0.4, 0.3],
   },
@@ -136,7 +136,7 @@ const PETALS: readonly Petal[] = [
     from: -340,
     to: -262,
     length: 0.5,
-    bend: 0.08,
+    bend: 0.05,
     twist: 0,
     tears: [0.45, 0.4],
   },
@@ -343,7 +343,7 @@ function addPetal(
     const open = MathUtils.smoothstep(share, tear, tear + 0.75);
     const jag = MathUtils.smoothstep(share, tear, tear + 0.12);
     const gap =
-      0.09 * open +
+      0.065 * open +
       jag * (0.045 + 0.05 * teeth(share * 5 + (v < 0 ? 4 : 0), seed));
     // Steel bent outwards flattens.
     const curve = 1 - 0.45 * MathUtils.clamp(angle / 1.5, 0, 1) * share;

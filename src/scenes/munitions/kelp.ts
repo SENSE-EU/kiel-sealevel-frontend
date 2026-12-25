@@ -24,7 +24,7 @@ const BLADE = spine(
     new Vector3(0.95, 0.52, 0.02),
   ],
   new Vector3(0, 0, 1),
-  1.1,
+  0.7,
 );
 const STALK = spine(
   [
@@ -48,9 +48,9 @@ const calm = (rows: number, ripple: number) =>
 
 const blade: Patch = {
   grid: [
-    [72, 6],
-    [34, 4],
-    [14, 2],
+    [40, 4],
+    [20, 4],
+    [10, 2],
   ],
   at(along, across, out, rows) {
     const t = Math.min(1, Math.max(0, along));
@@ -65,16 +65,16 @@ const blade: Patch = {
     // The edge is longer than the middle, so it lies in ruffles.
     const ruffle =
       edge ** 2.6 *
-      0.3 *
+      0.2 *
       wide *
-      (calm(rows, 52) * Math.sin(t * 52 + 1.4 * Math.sin(t * 11) + other) +
-        0.45 * calm(rows, 87) * Math.sin(t * 87 + other * 1.7));
+      calm(rows, 27) *
+      Math.sin(t * 27 + 1.2 * Math.sin(t * 7) + other);
     const cup = 0.12 * wide * across * across;
     return BLADE.point(along, out)
       .addScaledVector(side, across * wide * (1 - 0.06 * edge))
       .addScaledVector(
         face,
-        ruffle - cup + 0.012 * Math.sin(t * 9) * step(t, 0.1, 0.4),
+        ruffle - cup + 0.006 * Math.sin(t * 7) * step(t, 0.1, 0.4),
       );
   },
   colour(along, across) {
@@ -108,8 +108,8 @@ function holdfast(): Patch[] {
     at: tube(STALK, (t) => mix(0.0085, 0.0058, t)),
     colour: (along) => [mix(0.09, 0.14, along), mix(0.045, 0.07, along), 0.014],
   };
-  const fingers = Array.from({ length: 11 }, (_, i): Patch => {
-    const angle = (i / 11) * Math.PI * 2 + random() * 0.4;
+  const fingers = Array.from({ length: 8 }, (_, i): Patch => {
+    const angle = (i / 8) * Math.PI * 2 + random() * 0.4;
     const reach = 0.024 + random() * 0.026;
     const out = (r: number, y: number, turn = 0) =>
       new Vector3(Math.cos(angle + turn) * r, y, Math.sin(angle + turn) * r);
@@ -124,8 +124,8 @@ function holdfast(): Patch[] {
       new Vector3(0, 1, 0),
     );
     return {
-      grid: [[4, 4], [2, 3], null],
-      at: tube(line, (t) => mix(0.0042, 0.0024, t)),
+      grid: [[3, 3], [1, 3], null],
+      at: tube(line, (t) => mix(0.005, 0.0028, t)),
       colour: (along) => [mix(0.1, 0.17, along), mix(0.05, 0.1, along), 0.022],
     };
   });
@@ -138,9 +138,9 @@ const DIMPLES_GLSL = /* glsl */ `{
   float band = exp(-pow((abs(u) - 0.24) / 0.15, 2.0)) * smoothstep(0.04, 0.2, vLeaf.x) * (1.0 - smoothstep(0.75, 0.95, vLeaf.x));
   float turn = vLeaf.x * 236.0 + (u > 0.0 ? 1.7 : 0.0) + 1.2 * sin(vLeaf.x * 31.0);
   float across = (abs(u) - 0.24) / 0.15;
-  vec2 slope = vec2(-sin(turn) * 236.0, -cos(turn) * 2.0 * across / 0.15 * 2.0 * sign(u)) * band * 0.0021 * near;
+  vec2 slope = vec2(-sin(turn) * 236.0, -cos(turn) * 2.0 * across / 0.15 * 2.0 * sign(u)) * band * 0.0012 * near;
   normal = leafRelief(normal, slope);
-  diffuseColor.rgb *= 1.0 + 0.16 * cos(turn) * band * near;
+  diffuseColor.rgb *= 1.0 + 0.09 * cos(turn) * band * near;
 }`;
 
 // A slow wave travels up the blade and out to its tip.
@@ -153,8 +153,18 @@ const WAVE_GLSL = /* glsl */ `
 /** Sugar kelp: one long glossy blade with ruffled edges on a short stalk. */
 export const kelp: VegetationRecipe = {
   match: /^VEG_SugarKelp/,
-  geometry: (_prototype, level) =>
-    patchGeometry([blade, ...holdfast()], level, KELP_SWITCHES),
+  geometry(_prototype, level) {
+    const geometry = patchGeometry(
+      [blade, ...holdfast()],
+      level,
+      KELP_SWITCHES,
+    );
+    // Only the blade is dimpled, not the stalk.
+    const [rows, columns] = blade.grid[level]!;
+    const uv = geometry.getAttribute('uv');
+    for (let i = (rows + 1) * (columns + 1); i < uv.count; i++) uv.setX(i, 0);
+    return geometry;
+  },
   material: (_prototype, sway, waterize) =>
     seaweed(waterize, {
       sway: sway * 0.6,

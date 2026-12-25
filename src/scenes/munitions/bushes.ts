@@ -44,11 +44,11 @@ interface TwigStyle {
 }
 
 const CREEPING: TwigStyle = {
-  stems: 5,
+  stems: 4,
   length: 0.046,
   rise: 0.62,
-  radius: 0.0014,
-  branches: [4, 1],
+  radius: 0.0023,
+  branches: [2, 1],
   root: [0.05, 0.0095, 0.0085],
   tip: [0.13, 0.026, 0.019],
   grid: [
@@ -66,11 +66,11 @@ const CREEPING: TwigStyle = {
   ],
 };
 const STANDING: TwigStyle = {
-  stems: 5,
+  stems: 4,
   length: 0.098,
   rise: 0.85,
-  radius: 0.0019,
-  branches: [6, 3],
+  radius: 0.0034,
+  branches: [3, 1],
   root: [0.062, 0.011, 0.011],
   tip: [0.2, 0.034, 0.03],
   // Each level's corners are among the ones before, or a twig loses width when it changes over.
@@ -111,7 +111,10 @@ function twigs(seed: number, style: TwigStyle): Patch[] {
     const line = spine(
       [
         from,
-        from.clone().addScaledVector(direction, length * 0.35),
+        // Stems leave the ground together, and spread further up.
+        order === 0
+          ? from.clone().add(new Vector3(0, length * 0.4, 0))
+          : from.clone().addScaledVector(direction, length * 0.35),
         from
           .clone()
           .addScaledVector(direction, length * 0.7)
@@ -127,7 +130,11 @@ function twigs(seed: number, style: TwigStyle): Patch[] {
     const reach = order === 0 ? 0.75 : 0.45;
     patches.push({
       grid: style.grid[order],
-      at: tube(line, (t) => radius * (1 - 0.82 * MathUtils.clamp(t, 0, 1))),
+      // A little thinner all the way, then to a point.
+      at: tube(line, (along) => {
+        const t = MathUtils.clamp(along, 0, 1);
+        return radius * (1 - 0.5 * t - 0.5 * t ** 4);
+      }),
       colour: (along) =>
         blend(style.root, style.tip, Math.min(1, age + along * reach)),
     });
@@ -155,9 +162,9 @@ function twigs(seed: number, style: TwigStyle): Patch[] {
     const angle = ((i + random() * 0.7) / style.stems) * Math.PI * 2;
     const rise = style.rise * (0.7 + 0.6 * random());
     const root = new Vector3(
-      Math.cos(angle) * style.radius,
-      0,
-      Math.sin(angle) * style.radius,
+      Math.cos(angle) * style.radius * 0.4,
+      -style.radius * 2,
+      Math.sin(angle) * style.radius * 0.4,
     );
     const direction = new Vector3(
       Math.cos(angle) * (1.15 - rise),

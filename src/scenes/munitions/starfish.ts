@@ -103,16 +103,78 @@ function layArm(
   return { points, ups };
 }
 
+/** Across the edge of an arm, on what it lies on: from under the arm to where its shade ends. */
+interface Shade {
+  under: Vector3;
+  end: Vector3;
+}
+
 interface Star {
   centre: Vector3;
   up: Vector3;
   /** Radius of the disc in the middle (m). */
   disc: number;
-  arms: { angle: number; length: number; line: Line }[];
+  arms: { angle: number; length: number; line: Line; shade: Shade[] }[];
   forward: Vector3;
   aside: Vector3;
   tint: Rgb;
   seed: number;
+}
+
+/** Half the width of an arm, by how far along it (0-1). */
+const widthAt = (disc: number, share: number) =>
+  MathUtils.lerp(disc * 1.16, disc * 0.3, share ** 0.9);
+
+/** The point `share` along an arm, with the ways up, along and to its side. */
+function onArm({ points, ups }: Line, share: number) {
+  const k = Math.min(STEPS - 1e-6, share * STEPS);
+  const low = Math.floor(k);
+  const up = ups[low]!.clone()
+    .lerp(ups[low + 1]!, k - low)
+    .normalize();
+  const along = points[low + 1]!.clone().sub(points[low]!).normalize();
+  return {
+    at: points[low]!.clone().lerp(points[low + 1]!, k - low),
+    up,
+    along,
+    side: new Vector3().crossVectors(up, along).normalize(),
+  };
+}
+
+/** The soft shade round an arm, down one side, round the tip and back. Without it a starfish seems to float. */
+function shadeOf(
+  line: Line,
+  length: number,
+  disc: number,
+  look: (from: Vector3, down: Vector3) => { point: Vector3 } | null,
+): Shade[] {
+  const soft = disc * 1.1;
+  const lay = (point: Vector3, up: Vector3) => {
+    const hit = look(
+      point.clone().addScaledVector(up, disc * 2),
+      up.clone().negate(),
+    );
+    return hit && hit.point.distanceTo(point) < disc * 1.5
+      ? hit.point.addScaledVector(up, 0.0012)
+      : null;
+  };
+  const sides = [0.12, 0.3, 0.5, 0.7, 0.88];
+  return [
+    ...sides.map((share) => ({ share, turn: Math.PI / 2 })),
+    ...[Math.PI / 4, 0, -Math.PI / 4].map((turn) => ({ share: 0.94, turn })),
+    ...[...sides].reverse().map((share) => ({ share, turn: -Math.PI / 2 })),
+  ].map(({ share, turn }) => {
+    const { at, up, along, side } = onArm(line, share);
+    const wide = widthAt(disc, share);
+    const way = along
+      .multiplyScalar(Math.cos(turn))
+      .addScaledVector(side, Math.sin(turn));
+    // Between two arms it stops halfway to the next one.
+    const far = Math.min(wide + soft, Math.max(wide, share * length * 0.66));
+    const under = at.clone().addScaledVector(way, wide * 0.5);
+    const end = lay(at.clone().addScaledVector(way, far), up);
+    return { under: lay(under, up) ?? under, end: end ?? under };
+  });
 }
 
 function plan(
@@ -139,6 +201,7 @@ function plan(
   const forward = new Vector3(random() - 0.5, random() - 0.5, random() - 0.5);
   forward.addScaledVector(up, -forward.dot(up)).normalize();
   const aside = new Vector3().crossVectors(up, forward);
+  const disc = size * 0.125;
   const arms = Array.from({ length: 5 }, (_, i) => {
     const angle = ((i + (random() - 0.5) * 0.24) / 5) * Math.PI * 2;
     const length = size * (0.46 + 0.14 * random());
@@ -146,16 +209,14 @@ function plan(
       .clone()
       .multiplyScalar(Math.cos(angle))
       .addScaledVector(aside, Math.sin(angle));
-    return {
-      angle,
-      length,
-      line: layArm(look, centre, up, direction, length, (random() - 0.5) * 0.9),
-    };
+    const curl = (random() - 0.5) * 0.9;
+    const line = layArm(look, centre, up, direction, length, curl);
+    return { angle, length, line, shade: shadeOf(line, length, disc, look) };
   });
   return {
     centre,
     up,
-    disc: size * 0.125,
+    disc,
     arms,
     forward,
     aside,
@@ -164,7 +225,10 @@ function plan(
   };
 }
 
-/** One starfish. The uv is metres along and across the arm; `skin` is (0 the ridge, 1 the foot; 0-1 along; seed). */
+/** How dark the ground is where a starfish touches it (0-1). */
+const SHADE = 0.8;
+
+/** One starfish and its shade, which is black and see-through. The uv is metres along and across the arm; `skin` is (0 the ridge, 1 the foot; 0-1 along; seed). */
 function starGeometry(star: Star, rows: number, columns: number) {
   const { centre, up, disc, arms, forward, aside, tint, seed } = star;
   const position: number[] = [];
@@ -172,8 +236,6 @@ function starGeometry(star: Star, rows: number, columns: number) {
   const uv: number[] = [];
   const skin: number[] = [];
   const index: number[] = [];
-  const at = new Vector3();
-  const upAt = new Vector3();
   const place = new Vector3();
   arms.forEach(({ angle, length, line }, i) => {
     const before = arms[(i + 4) % 5]!.angle - (i === 0 ? Math.PI * 2 : 0);
@@ -185,19 +247,9 @@ function starGeometry(star: Star, rows: number, columns: number) {
       const t = row / rows;
       const reach = length * (0.6 * t + 0.4 * t * t * (3 - 2 * t));
       const share = reach / length;
-      const k = Math.min(STEPS - 1e-6, share * STEPS);
-      const low = Math.floor(k);
-      at.copy(line.points[low]!).lerp(line.points[low + 1]!, k - low);
-      upAt
-        .copy(line.ups[low]!)
-        .lerp(line.ups[low + 1]!, k - low)
-        .normalize();
-      const along = line.points[low + 1]!.clone()
-        .sub(line.points[low]!)
-        .normalize();
-      const side = new Vector3().crossVectors(upAt, along).normalize();
+      const { at, up: upAt, side } = onArm(line, share);
       const round = Math.sqrt(Math.max(0, 1 - ((share - 0.9) / 0.1) ** 2));
-      const taper = MathUtils.lerp(disc * 1.16, disc * 0.3, share ** 0.9);
+      const taper = widthAt(disc, share);
       const wide = share > 0.9 ? taper * round : taper;
       const high =
         MathUtils.lerp(disc * 0.95, disc * 0.34, share ** 0.7) *
@@ -236,6 +288,7 @@ function starGeometry(star: Star, rows: number, columns: number) {
               0.38 * edge + 0.22 * tip,
             ),
           ),
+          1,
         );
         uv.push(reach, u * Math.max(wide, reach * 0.6 * onDisc));
         skin.push(Math.abs(u), share, seed + i * 0.17);
@@ -249,10 +302,32 @@ function starGeometry(star: Star, rows: number, columns: number) {
         if (row < rows - 1) index.push(b, c, d);
       }
   });
+  for (const { shade } of arms) {
+    const first = position.length / 3;
+    for (const { under, end } of shade)
+      for (const [point, dark] of [
+        [under, SHADE],
+        [end, 0],
+      ] as const) {
+        position.push(...point);
+        colour.push(0, 0, 0, dark);
+        uv.push(0, 0);
+        skin.push(1, 1, seed);
+      }
+    for (let i = 0; i + 1 < shade.length; i++) {
+      const [a, b, c, d] = [0, 1, 2, 3].map((k) => first + i * 2 + k) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+      index.push(a, c, b, c, d, b);
+    }
+  }
   const geometry = new BufferGeometry();
   for (const [name, values, size] of [
     ['position', position, 3],
-    ['color', colour, 3],
+    ['color', colour, 4],
     ['uv', uv, 2],
     ['skin', skin, 3],
   ] as const)
@@ -303,16 +378,19 @@ vec4 starSpines(vec2 p, float size) {
 const COLOUR_GLSL = /* glsl */ `
   float starNear = 1.0 - smoothstep(0.8, 2.4, length(vViewPosition));
   vec4 mottle = surfaceNoise(vWPos * 95.0 + vSkin.z), grain = surfaceNoise(vWPos * 420.0);
-  vec4 spine = starSpines(vMetres + vSkin.z * 0.13, 0.0027);
+  vec4 spine = starSpines(vMetres + vSkin.z * 0.13, 0.0036);
   float rows = max(1.0 - smoothstep(0.05, 0.3, vSkin.x), smoothstep(0.55, 0.85, vSkin.x));
-  float shown = spine.x * step(0.62 - 0.5 * rows, spine.w);
-  diffuseColor.rgb *= 0.62 + 0.55 * mottle.x + 0.3 * (grain.x - 0.5) * starNear;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.4, 0.27, 0.16), shown * mix(0.2, 0.62, starNear));
-  diffuseColor.rgb *= 1.0 - 0.35 * smoothstep(0.75, 1.0, vSkin.x);`;
+  float shown = spine.x * step(0.75 - 0.5 * rows, spine.w);
+  diffuseColor.rgb *= 0.59 + 0.28 * mottle.x + 0.12 * (grain.x - 0.5) * starNear;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.33, 0.2, 0.11), shown * mix(0.12, 0.42, starNear));
+  diffuseColor.rgb *= 1.0 - 0.35 * smoothstep(0.75, 1.0, vSkin.x);
+  float starSolid = step(0.99, vColor.a);
+  diffuseColor.rgb *= starSolid;
+  diffuseColor.a = starSolid > 0.0 ? 1.0 : vColor.a * vColor.a / ${SHADE.toFixed(2)};`;
 const NORMAL_GLSL = /* glsl */ `
-  normal = tiltNormal(normal, (mottle.yzw * 95.0 * 0.0016 + grain.yzw * 420.0 * 0.00022) * starNear);
-  if (shown > 0.0) {
-    vec2 slope = spine.yz * 0.9 * starNear * step(0.02, spine.x) * (1.0 - spine.x);
+  normal = tiltNormal(normal, (mottle.yzw * 95.0 * 0.001 + grain.yzw * 420.0 * 0.0001) * starNear * starSolid);
+  if (shown * starSolid > 0.0) {
+    vec2 slope = spine.yz * 0.5 * starNear * step(0.02, spine.x) * (1.0 - spine.x);
     vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), rx = cross(sy, normal), ry = cross(normal, sx);
     float area = dot(sx, rx);
     normal = normalize(abs(area) * normal - sign(area) * (dot(slope, dFdx(vMetres)) * rx + dot(slope, dFdy(vMetres)) * ry));
@@ -326,6 +404,7 @@ export function starfish(): SceneModule {
       const groups: ReturnType<typeof createDetailGroup>[] = [];
       const material = new MeshStandardMaterial({
         vertexColors: true,
+        transparent: true,
         roughness: 0.72,
         metalness: 0,
       });
