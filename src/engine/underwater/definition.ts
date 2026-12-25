@@ -211,9 +211,9 @@ export interface ModuleInstance {
   prepare?(pack: Object3D, kind?: 'pack' | 'detail'): void;
   /**
    * Runs for every plant and mussel once the packs are in, before they are drawn: moves one (a world matrix)
-   * that stands on something the module rebuilt onto its new surface.
+   * that stands on something the module rebuilt onto its new surface. Returns false to leave it out.
    */
-  settle?(placement: Matrix4): void;
+  settle?(placement: Matrix4): boolean | void;
   /** Runs once, after every pack and the vegetation are in. */
   ready?(): void;
   /** Draw with this share (0-1) of the usual detail, because the device can't keep up. */

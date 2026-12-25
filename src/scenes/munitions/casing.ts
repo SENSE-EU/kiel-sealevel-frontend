@@ -182,6 +182,9 @@ function floorAround(casing: Mesh, root: Object3D) {
 const MIDDLE_FROM = 3;
 /** Mussels this near the tube's axis (in its units) grow on it. */
 const ON_CASING = 0.62;
+/** On the casing visitors go up to they are smaller than the package says, and only two in three: its shape comes first. */
+const MUSSEL_SIZE = 0.62;
+const LEAVE_OUT_EVERY = 3;
 /** A mussel stands up from the steel at least this much (radians). */
 const LEAST_RISE = 0.3;
 
@@ -206,6 +209,7 @@ export function casing(name: string): SceneModule {
           surface: new Mesh(geometry),
         });
       const ray = new Raycaster();
+      let mussels = 0;
       let hero: {
         mesh: Mesh;
         centre: Vector3;
@@ -276,6 +280,8 @@ export function casing(name: string): SceneModule {
                 hit = first;
             }
             if (!hit) continue;
+            const onHero = surface.geometry === hero?.levels[0];
+            if (onHero && ++mussels % LEAVE_OUT_EVERY === 0) return false;
             // Its foot goes just into the steel, and it leans the way the steel does there, never into it.
             const normal = hit.normal!.clone().transformDirection(matrix);
             const lean = new Quaternion().setFromUnitVectors(
@@ -301,6 +307,7 @@ export function casing(name: string): SceneModule {
                   .addScaledVector(hit.normal!, -0.01)
                   .applyMatrix4(matrix),
               );
+            if (onHero) placement.scale(new Vector3().setScalar(MUSSEL_SIZE));
             return;
           }
         },

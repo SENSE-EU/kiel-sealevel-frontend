@@ -56,7 +56,8 @@ The labels are written in the page language (set from React with `SceneEngine.se
 The munitions scene builds these objects itself (see [ADR 0001](adr/0001-code-built-models-win-over-the-package.md)).
 The package says where they are, how large and which way they face; everything else about its versions doesn't show:
 
-- the **burst casing** (`PROP_Shell_155mm_01`, and its two copies in the pile): `casing`. Mussels placed on it move onto the new steel;
+- the **burst casing** (`PROP_Shell_155mm_01`, and its two copies in the pile): `casing`. Mussels placed on it move onto the new steel; the one
+  visitors go up to keeps two in three of them, drawn smaller;
 - **mussels** (`VEG_Mussel_*`): `singleMussels`, one shell per placement, in the meadow's shape and colours;
 - **sugar kelp** (`VEG_SugarKelp_*`): `kelp`;
 - the **bushes** (`VEG_MunBush_*`, `VEG_RedBush_*`, `VEG_RedAlgae_*`, `VEG_Bladderwrack_*`): `bushes`;

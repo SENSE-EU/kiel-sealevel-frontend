@@ -97,11 +97,13 @@ export function runModules(instances: readonly ModuleInstance[]) {
       const matrix = new Matrix4();
       for (const [name, matrices] of Object.entries(placements)) {
         if (!name.startsWith('VEG_')) continue;
+        const kept: number[] = [];
         for (let i = 0; i < matrices.length; i += 16) {
           matrix.fromArray(matrices, i);
-          for (const settler of settlers) settler.settle!(matrix);
-          matrix.toArray(matrices, i);
+          if (settlers.every(({ settle }) => settle!(matrix) !== false))
+            matrix.toArray(kept, kept.length);
         }
+        placements[name] = kept;
       }
     },
     async ready() {
