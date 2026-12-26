@@ -1,16 +1,10 @@
 import {
   BufferAttribute,
   BufferGeometry,
-  DoubleSide,
-  Float32BufferAttribute,
-  Group,
   MathUtils,
   Mesh,
-  MeshStandardMaterial,
   Points,
-  Raycaster,
   ShaderMaterial,
-  SphereGeometry,
   Vector2,
   Vector3,
   Vector4,
@@ -21,6 +15,7 @@ import type {
   SceneModule,
 } from '@/engine/underwater/definition';
 import { createLabel, type LabelText } from '@/engine/underwater/effects';
+import { createTriangleFinder } from '@/engine/underwater/modules/trianglesNear';
 import { seededRandom } from '@/engine/underwater/random';
 
 /**
@@ -54,14 +49,6 @@ function createPlumeUniforms() {
 }
 type PlumeUniforms = ReturnType<typeof createPlumeUniforms>;
 
-/** Per-material weights, read from `material.userData` when the shader compiles. */
-interface PlumeMaterialData {
-  /** How strongly the plume tints it: floor 1, mussels 2.4, props 0. */
-  plumeK?: number;
-  /** Lifts near-black interior texels. */
-  albedoFloor?: number;
-}
-
 const PLUME_DECLARATIONS_GLSL = /* glsl */ `
 uniform vec3 uPlumeAxis;
 // The dissolved explosive, 0..1 at a world point: a bottom-hugging trail from the casing mouth, carried
@@ -91,26 +78,8 @@ float plumeConc(vec3 wp) {
   return uPlume.w * across * along * vk * (0.25 + 0.75 * flow);
 }`;
 
-// Open-casing interiors: the near-black baked texels inside the tube are lifted to dark silted rust.
-const ALBEDO_FLOOR_GLSL = /* glsl */ `
-  vec3 luminanceWeights = vec3(0.3, 0.59, 0.11);
-  float lumT = dot(diffuseColor.rgb, luminanceWeights);
-  float darkTexel = uAlbFloor * (1.0 - smoothstep(0.012, 0.045, lumT));
-  if (uAlbFloor > 0.0) {
-    vec3 ap = vWPos - uPlume.xyz;
-    float ra = length(cross(ap, uPlumeAxis));
-    darkTexel = max(darkTexel, uAlbFloor * (1.0 - smoothstep(0.066, 0.078, ra)) * (1.0 - smoothstep(-0.01, 0.02, dot(ap, uPlumeAxis))));
-  }
-  vec3 liftC = diffuseColor.rgb * max(1.0, 0.046 / max(lumT, 1e-4));
-  liftC = mix(vec3(0.065, 0.040, 0.024), liftC, smoothstep(0.004, 0.02, lumT));
-  diffuseColor.rgb = mix(diffuseColor.rgb, liftC, darkTexel);`;
-
 // The plume tint: an amber "data layer" on the floor; mussels in it glow at the rim and pulse.
 const PLUME_TINT_GLSL = /* glsl */ `
-  vec3 fillC = diffuseColor.rgb * 0.7;
-  float incidentLum = dot(outgoingLight, luminanceWeights);
-  float fillLum = dot(fillC, luminanceWeights);
-  outgoingLight = mix(outgoingLight, mix(fillC, outgoingLight, clamp(incidentLum / max(fillLum, 1e-5), 0.0, 1.0)), darkTexel);
   float pK = plumeConc(vWPos) * uPlumeK;
   if (uPlumeK > 1.0 && uPlume.w > 0.0) {
     vec3 dm = vWPos - uPlume.xyz;
@@ -129,110 +98,6 @@ const PLUME_TINT_GLSL = /* glsl */ `
                     + vec3(0.60, 0.36, 0.05) * (pK * 0.21 + line * 0.07 * uPlume.w);
     }
   }`;
-
-/** An irregular crusty lump of explosive fill: a displaced sphere, dull ochre to dark crust. */
-function lumpGeometry(radius: number, seed: number, flat = 0.6) {
-  const geometry = new SphereGeometry(radius, 12, 8);
-  const position = geometry.attributes.position!;
-  const colours = new Float32Array(position.count * 3);
-  const v = new Vector3();
-  const n = new Vector3();
-  for (let i = 0; i < position.count; i++) {
-    v.fromBufferAttribute(position, i);
-    n.copy(v).normalize();
-    const k =
-      0.82 +
-      0.14 * Math.sin(n.x * 4.1 + seed) * Math.cos(n.z * 3.7 + seed * 1.3) +
-      0.08 * Math.sin(n.y * 6.3 + seed * 2.1);
-    v.multiplyScalar(k);
-    v.y *= flat;
-    position.setXYZ(i, v.x, v.y, v.z);
-    const t = Math.min(
-      1,
-      Math.max(
-        0,
-        0.5 +
-          0.5 * Math.sin(n.x * 5.3 + n.z * 4.1 + seed * 3.0) +
-          0.25 * (n.y < 0 ? 1 : 0),
-      ),
-    );
-    colours[i * 3] = 0.17 - 0.09 * t;
-    colours[i * 3 + 1] = 0.125 - 0.08 * t;
-    colours[i * 3 + 2] = 0.045 - 0.03 * t;
-  }
-  geometry.setAttribute('color', new BufferAttribute(colours, 3));
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-/**
- * The torn steel rim at the casing's open end: uneven thickness and height, a jagged lip, two cracks and a
- * real gap where the torn tongue rises. Built in casing-local space.
- */
-function rimGeometry() {
-  const GAP0 = -0.55;
-  const GAP1 = 0.3;
-  const SPAN = Math.PI * 2 - (GAP1 - GAP0);
-  const N = 72;
-  const M = 8;
-  const positions: number[] = [];
-  const colours: number[] = [];
-  const index: number[] = [];
-  const h = (k: number) => {
-    const x = Math.sin(k * 127.1) * 43758.5453;
-    return x - Math.floor(x);
-  };
-  const crack = (a: number) =>
-    1 -
-    0.75 * Math.exp(-((a - 1.9) ** 2) / 0.004) -
-    0.7 * Math.exp(-((a - 3.9) ** 2) / 0.003);
-  for (let i = 0; i <= N; i++) {
-    const u = i / N;
-    const a = GAP1 + u * SPAN;
-    const taper = Math.min(1, u / 0.07, (1 - u) / 0.07);
-    const R =
-      0.365 + 0.022 * Math.sin(a * 3.0 + 0.7) + 0.012 * Math.sin(a * 11.0);
-    const t =
-      0.06 *
-      (0.65 + 0.35 * Math.sin(a * 5.0 + 1.1) + 0.25 * Math.sin(a * 13.0)) *
-      crack(a) *
-      (0.15 + 0.85 * taper);
-    const yc =
-      0.8 +
-      0.03 * Math.sin(a * 4.0 + 2.0) +
-      0.022 * Math.abs(Math.sin(a * 9.0)) -
-      0.03 * (1 - taper);
-    for (let j = 0; j <= M; j++) {
-      const b = (j / M) * Math.PI * 2;
-      const r = t * (1 + 0.25 * (h(i * 31 + j * 7) - 0.5));
-      let dy = Math.sin(b) * r * 0.8;
-      if (Math.sin(b) > 0.3) dy += t * 0.6 * (h(i * 13 + 3) - 0.3);
-      const rr = R + Math.cos(b) * r;
-      positions.push(Math.cos(a) * rr, yc + dy, Math.sin(a) * rr);
-      const n = 0.5 + 0.3 * Math.sin(a * 7.0 + j) + 0.2 * h(i * 5 + j);
-      const fresh =
-        Math.max(0, Math.sin(a * 5.0 + 2.0) - 0.8) * 4.0 +
-        (crack(a) < 0.6 ? 0.8 : 0);
-      colours.push(
-        0.045 + 0.04 * n + 0.08 * fresh,
-        0.03 + 0.024 * n + 0.028 * fresh,
-        0.016 + 0.008 * n,
-      );
-    }
-  }
-  for (let i = 0; i < N; i++)
-    for (let j = 0; j < M; j++) {
-      const a0 = i * (M + 1) + j;
-      const a1 = a0 + M + 1;
-      index.push(a0, a1, a0 + 1, a1, a1 + 1, a0 + 1);
-    }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new Float32BufferAttribute(colours, 3));
-  geometry.setIndex(index);
-  geometry.computeVertexNormals();
-  return geometry;
-}
 
 const PLUME_PARTICLE_GLSL = {
   vertex: /* glsl */ `uniform float uTime, uScale; uniform vec4 uPlume, uPlumeDir; uniform float uPlumeH[8]; uniform vec3 uPlumeAxis;
@@ -281,8 +146,7 @@ const PLUME_PARTICLE_GLSL = {
 };
 
 /**
- * Hotspot 2: always, the exposed fill in the casing mouth, a torn rim and a few lumps on the sediment.
- * While the hotspot is shown: the amber trail on the floor (in the water shaders), flecks lifting off the
+ * Hotspot 2, while it is shown: the amber trail on the floor (in the water shaders), flecks lifting off the
  * fill, haze drifting along the trail, the mussels in its path glowing, and the label.
  */
 function createPlume(
@@ -311,58 +175,27 @@ function createPlume(
     config.length,
   );
   uniforms.uPlumeAxis.value.copy(axis);
-  // The interior seen through the opening: dark rust, not black.
-  const casingMaterial = casing.material as MeshStandardMaterial;
-  (casingMaterial.userData as PlumeMaterialData).albedoFloor = 1;
-  casingMaterial.needsUpdate = true;
 
-  const rimMaterial = new MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.9,
-    metalness: 0.1,
-    side: DoubleSide,
-    flatShading: true,
-  });
-  (rimMaterial.userData as PlumeMaterialData).albedoFloor = 1;
-  context.waterize(rimMaterial);
-  const rim = new Mesh(rimGeometry(), rimMaterial);
-  rim.name = 'FX_CasingRim';
-  rim.castShadow = rim.receiveShadow = true;
-  casing.add(rim);
-  objects.push(rim);
-  disposables.push(rim.geometry, rimMaterial);
-
-  const fillMaterial = new MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.95,
-    metalness: 0,
-  });
-  (fillMaterial.userData as PlumeMaterialData).plumeK = 0;
-  context.waterize(fillMaterial);
-  disposables.push(fillMaterial);
-  const addLump = (geometry: BufferGeometry, parent: Object3D) => {
-    const mesh = new Mesh(geometry, fillMaterial);
-    mesh.castShadow = mesh.receiveShadow = true;
-    parent.add(mesh);
-    objects.push(mesh);
-    disposables.push(geometry);
-    return mesh;
-  };
-  addLump(lumpGeometry(0.24, 1, 0.3), casing).position.set(0, 0.66, 0);
-  addLump(lumpGeometry(0.08, 2, 0.7), casing).position.set(0.07, 0.72, -0.08);
-
-  // Lumps on the sediment in front of the mouth, and the floor height along the trail.
-  const ground: Object3D[] = [];
+  // The floor height along the trail.
+  const ground: Mesh[] = [];
   root.traverse((object) => {
     if ((object as Mesh).isMesh && /^ENV_/.test(object.name))
-      ground.push(object);
+      ground.push(object as Mesh);
   });
   root.updateMatrixWorld(true);
-  const ray = new Raycaster();
+  const reach = config.length / 2;
+  const trail = createTriangleFinder(ground)(
+    new Vector3(
+      mouth.x + direction.x * reach,
+      mouth.y,
+      mouth.z + direction.y * reach,
+    ),
+    reach + 1,
+  );
   const down = new Vector3(0, -1, 0);
   for (let k = 0; k < 8; k++) {
     const s = (config.length * k) / 7;
-    ray.set(
+    const [hit] = trail(
       new Vector3(
         mouth.x + direction.x * s,
         mouth.y + 2,
@@ -370,34 +203,8 @@ function createPlume(
       ),
       down,
     );
-    const hit = ray.intersectObjects(ground, false)[0];
     uniforms.uPlumeH.value[k] = hit ? hit.point.y : mouth.y;
   }
-  const flatAxis = axis.clone().setY(0).normalize();
-  const side = new Vector3(-flatAxis.z, 0, flatAxis.x);
-  const lumps = new Group();
-  lumps.name = 'FX_FillLumps';
-  (
-    [
-      [0.05, 0.02, 0.01],
-      [0.09, -0.04, 0.007],
-      [0.13, 0.05, 0.012],
-      [0.07, 0.08, 0.006],
-      [0.18, -0.01, 0.008],
-    ] as const
-  ).forEach(([a, b, r], i) => {
-    const at = mouth
-      .clone()
-      .addScaledVector(flatAxis, a)
-      .addScaledVector(side, b);
-    ray.set(at.clone().setY(at.y + 0.5), down);
-    const hit = ray.intersectObjects(ground, false)[0];
-    const lump = addLump(lumpGeometry(r, 10 + i, 0.55), lumps);
-    lump.position.set(at.x, (hit ? hit.point.y : at.y) - r * 0.15, at.z);
-    lump.rotation.y = i * 1.9;
-  });
-  root.add(lumps);
-  context.assignChapter(lumps, mouth);
 
   // Flecks (small, lift off and dissolve) and haze puffs (large, faint, drift along the trail).
   const FLECKS = 36;
@@ -450,11 +257,11 @@ function createPlume(
       level += (target - level) * Math.min(1, delta * 1.2);
       if (target === 0 && level < 0.005) level = 0;
       uniforms.uPlume.value.w = level;
-      particles.visible = level > 0 && lumps.visible;
+      particles.visible = level > 0 && casing.visible;
       particleUniforms.uScale.value =
         renderer.domElement.height /
         (2 * Math.tan(MathUtils.degToRad(camera.fov) / 2));
-      const shown = level > 0.5 && lumps.visible;
+      const shown = level > 0.5 && casing.visible;
       label.update(
         shown ? labelAt : null,
         camera,
@@ -466,7 +273,6 @@ function createPlume(
       uniforms.uPlume.value.w = 0;
       label.dispose();
       for (const object of objects) object.removeFromParent();
-      lumps.removeFromParent();
       for (const item of disposables) item.dispose();
     },
   };
@@ -478,11 +284,10 @@ export function plume(config: PlumeConfig): SceneModule {
     name: 'plume',
     shader: {
       declarations: PLUME_DECLARATIONS_GLSL,
-      albedo: ALBEDO_FLOOR_GLSL,
       tint: PLUME_TINT_GLSL,
       perMaterial: {
+        // How strongly the plume tints it: the floor 1, mussels more (`userData.plumeK`), the rest not.
         uPlumeK: (options, data) => data.plumeK ?? (options.sand ? 1 : 0),
-        uAlbFloor: (_options, data) => data.albedoFloor ?? 0,
       },
     },
     setup(context) {

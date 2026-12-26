@@ -18,7 +18,8 @@
     "test:e2e": "playwright test",
     "contracts:sync": "node ../kiel-sealevel-cms/scripts/sync-contracts.mjs .",
     "snapshots": "node scripts/scene-snapshots.ts",
-    "triangles": "node scripts/scene-triangles.ts"
+    "triangles": "node scripts/scene-triangles.ts",
+    "clean:scenes": "node scripts/clean-scenes.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

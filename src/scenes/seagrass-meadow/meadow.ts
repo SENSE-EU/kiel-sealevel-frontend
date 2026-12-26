@@ -11,6 +11,7 @@ import type {
   SceneModule,
   VegetationRecipe,
 } from '@/engine/underwater/definition';
+import { shadeMap } from '@/engine/underwater/modules/shadeMap';
 import { visibleTriangles } from '@/engine/underwater/triangles';
 import {
   CLUMP_STRIDE,
@@ -18,7 +19,6 @@ import {
   createBladeMaterial,
   type BladeField,
 } from './blades';
-import { shadeMap } from './shadeMap';
 import { CAP, MEADOW, nextScale, PLANTED } from './detail';
 
 /** The grass stands at 90% of the height of the clumps the 3D team placed. */

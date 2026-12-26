@@ -1,11 +1,25 @@
 import type { SceneDefinition } from '@/engine/underwater/definition';
-import { mussels } from '@/engine/underwater/modules/mussels';
+import { boulders } from '@/engine/underwater/modules/boulders';
+import {
+  bushes,
+  LEAF_SWITCHES,
+  RED_BUSH_SWITCHES,
+  TWIG_SWITCHES,
+  WRACK_SWITCHES,
+} from './bushes';
+import { casing } from './casing';
 import { fish } from './fish';
+import { kelp, KELP_SWITCHES } from './kelp';
+import { MUSSEL_SWITCHES, singleMussels } from './mussels';
 import { pileShells } from './pileShells';
 import { plume } from './plume';
 import { shellFuzz } from './shellFuzz';
+import { starfish } from './starfish';
 import { survey } from './survey';
 import { fuzzTurfVegetation, turfGround } from './turfGround';
+
+const simpler = (switches: readonly number[]) =>
+  switches.map((from) => ({ from }));
 
 export const definition: SceneDefinition = {
   // The `baltic` preset of the 3D team's S1 viewer (25 Nov 2026), and its LOOK.
@@ -52,12 +66,45 @@ export const definition: SceneDefinition = {
       ['hs_corrosion', 0.8],
       ['hs_lifting', 1.45],
     ],
+    vegetation: {
+      simplify: [
+        [/^VEG_Mussel/, simpler(MUSSEL_SWITCHES)],
+        [/^VEG_SugarKelp/, simpler(KELP_SWITCHES)],
+        [/^VEG_MunBush/, simpler(TWIG_SWITCHES)],
+        [/^VEG_RedBush/, simpler(RED_BUSH_SWITCHES)],
+        [/^VEG_RedAlgae/, simpler(LEAF_SWITCHES)],
+        [/^VEG_Bladderwrack/, simpler(WRACK_SWITCHES)],
+      ],
+    },
     ground: /^ENV_(Seabed(_c\d)?|PileMound)$/,
   },
   modules: [
     turfGround,
+    () =>
+      boulders({
+        stones: /^ENV_Stones/,
+        // Most are only a hand wide, so each gets the detail its own size asks for.
+        levels: (size) =>
+          [7, 4, 2, 1]
+            .map((detail, i) => ({ detail, from: size * [0, 13, 21, 36][i]! }))
+            .slice(size > 0.25 ? 0 : 1)
+            .map((level, i) => (i ? level : { ...level, from: 0 })),
+        together: true,
+        ground: /^ENV_Seabed_c/,
+        settle: true,
+        round: 0.8,
+        broken: [0.88, 1.05],
+        colours: {
+          rock: [0.175, 0.165, 0.165],
+          film: [0.055, 0.052, 0.014],
+          sand: [0.17, 0.155, 0.11],
+          contrast: 1.6,
+        },
+        floor: { centre: [0, -10], metres: [16, 36], cells: [256, 576] },
+      }),
     shellFuzz,
     pileShells,
+    () => casing('PROP_Shell_155mm_01'),
     plume({
       casing: 'PROP_Shell_155mm_01',
       hotspot: 'hs_corrosion',
@@ -90,7 +137,9 @@ export const definition: SceneDefinition = {
       },
     }),
     fish,
-    mussels({ plumeK: 2.4 }),
+    () => singleMussels({ plumeK: 2.4 }),
+    starfish,
+    { name: 'seaweeds', vegetation: [kelp, ...bushes] },
     fuzzTurfVegetation,
   ],
 };

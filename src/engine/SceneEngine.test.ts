@@ -118,7 +118,11 @@ it('holds the clock when a frozen time is set', async () => {
     { frozenSeconds: 12.5 },
   );
   try {
-    await engine.load(null, () => {});
+    const loading = engine.load(null, () => {});
+    // The loading screen still covers the scene.
+    loop.current!(500);
+    await loading;
+    expect(update).not.toHaveBeenCalled();
     loop.current!(1000);
     loop.current!(5000);
     expect(update.mock.calls).toEqual([

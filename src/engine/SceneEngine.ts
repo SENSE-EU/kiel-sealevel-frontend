@@ -90,6 +90,11 @@ export class SceneEngine {
   /** The page language, for text the scene draws itself (effect labels). */
   private locale = 'en';
   private disposed = false;
+  /**
+   * Nothing is drawn before this: the loading screen covers it, and drawing half a scene compiles shaders that
+   * no longer fit once the rest is there.
+   */
+  private loaded = false;
   /** Set once the GPU has taken the context: what was on it is gone, so there is nothing to free. */
   private contextLost = false;
   private readonly framePacer = new FramePacer();
@@ -137,6 +142,17 @@ export class SceneEngine {
    * the scene, when its files are present, takes the place of the CMS model.
    */
   async load(
+    source: ModelSource | null,
+    onProgress: (fraction: number) => void,
+  ): Promise<Set<string>> {
+    try {
+      return await this.loadScene(source, onProgress);
+    } finally {
+      this.loaded = true;
+    }
+  }
+
+  private async loadScene(
     source: ModelSource | null,
     onProgress: (fraction: number) => void,
   ): Promise<Set<string>> {
@@ -535,7 +551,7 @@ export class SceneEngine {
   }
 
   private frame(time: number) {
-    if (document.hidden) {
+    if (document.hidden || !this.loaded) {
       this.framePacer.wake();
       this.lastFrame = this.lastRender = null;
       return;

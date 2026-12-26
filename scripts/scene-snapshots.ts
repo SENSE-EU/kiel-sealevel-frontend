@@ -6,10 +6,19 @@
  *   npm run snapshots -- --scene munitions --out snapshots/a2 --compare snapshots/main
  *   npm run snapshots -- --scene seagrass-meadow --out snapshots/s2 --reference http://localhost:8000/
  *
+ * A comparison also writes `index.html` to --out, with the pairs that changed side by side. With `--changes-ok`
+ * it only reports them. GitHub runs it for every scene on a pull request (see .github/workflows/pictures.yml).
+ *
  * Needs the dev server (`npm run dev`, or `npm run dev:mock` for the local packages only) on --base.
  */
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import {
+  appendFile,
+  mkdir,
+  readFile,
+  readdir,
+  writeFile,
+} from 'node:fs/promises';
+import { join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium, type Browser, type Page } from '@playwright/test';
 
@@ -18,6 +27,9 @@ const { values } = parseArgs({
     scene: { type: 'string' },
     out: { type: 'string' },
     compare: { type: 'string' },
+    'changes-ok': { type: 'boolean', default: false },
+    /** How much of a picture may differ (%). Two captures on one machine are the same. */
+    limit: { type: 'string', default: '0.5' },
     reference: { type: 'string' },
     base: { type: 'string', default: 'http://localhost:5173' },
     clock: { type: 'string', default: '12.5' },
@@ -27,13 +39,13 @@ const { values } = parseArgs({
 });
 if (!values.scene || !values.out) {
   console.error(
-    'Usage: npm run snapshots -- --scene <slug> --out <dir> [--compare <dir>] [--reference <url>] [--only a,b]',
+    'Usage: npm run snapshots -- --scene <slug> --out <dir> [--compare <dir> [--changes-ok] [--limit <percent>]] [--reference <url>] [--only a,b]',
   );
   process.exit(2);
 }
 const { scene, out, compare, reference, base, clock, only, locale } = values;
 const VIEWPORT = { width: 1280, height: 800 };
-const MAX_DIFFERING_SHARE = 0.005;
+const MAX_DIFFERING_SHARE = Number(values.limit) / 100;
 const CHANNEL_TOLERANCE = 8;
 
 const ARGS = [
@@ -304,6 +316,12 @@ async function compareDirs(written: string[]) {
     rows.push({ anchor, share: result.share, max: result.max, pass });
   }
   await browser.close();
+  if (!only)
+    for (const file of have) {
+      const anchor = file.replace(/\.png$/, '');
+      if (anchor !== file && !/\./.test(anchor) && !written.includes(anchor))
+        rows.push({ anchor, pass: false, error: 'no longer in the scene' });
+    }
   for (const row of rows)
     console.log(
       `${row.pass ? 'PASS' : 'FAIL'} ${row.anchor} ` +
@@ -312,10 +330,44 @@ async function compareDirs(written: string[]) {
     );
   await writeFile(join(out!, 'compare.json'), JSON.stringify(rows, null, 2));
   const failed = rows.filter((row) => !row.pass);
-  console.log(
-    `${rows.length - failed.length}/${rows.length} captures match ${compare}`,
-  );
-  if (failed.length) process.exitCode = 1;
+  await writeFile(join(out!, 'index.html'), pageOf(failed));
+  const result = `${rows.length - failed.length}/${rows.length} captures match`;
+  console.log(`${result} ${compare}`);
+  if (process.env.GITHUB_STEP_SUMMARY)
+    await appendFile(
+      process.env.GITHUB_STEP_SUMMARY,
+      [
+        `### ${scene}: ${result}`,
+        ...failed.map(
+          ({ anchor, share, error }) =>
+            `- \`${anchor}\`: ${error ?? `${(share! * 100).toFixed(2)}% of the picture changed`}`,
+        ),
+        '',
+      ].join('\n'),
+    );
+  if (failed.length && !values['changes-ok']) process.exitCode = 1;
+}
+
+/** Before on the left, after on the right, and what differs in red. */
+function pageOf(changed: { anchor: string; error?: string }[]) {
+  const before = relative(out!, compare!);
+  const picture = (title: string, file: string) =>
+    `<figure><figcaption>${title}</figcaption><a href="${file}"><img src="${file}" alt=""></a></figure>`;
+  return `<!doctype html><meta charset="utf-8"><title>${scene}</title>
+<style>body{font:16px system-ui;margin:24px;background:#111;color:#eee}div{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}figure{margin:0}img{width:100%}</style>
+<h1>${scene}</h1>
+${changed.length ? '' : '<p>Nothing changed.</p>'}
+${changed
+  .map(
+    ({ anchor, error }) =>
+      `<h2>${anchor}${error ? `: ${error}` : ''}</h2><div>` +
+      picture('Before', `${before}/${anchor}.png`) +
+      picture('After', `${anchor}.png`) +
+      (error ? '' : picture('Difference', `${anchor}.diff.png`)) +
+      '</div>',
+  )
+  .join('\n')}
+`;
 }
 
 const { browser, page } = await launch();

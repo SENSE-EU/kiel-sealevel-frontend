@@ -21,11 +21,6 @@ const ENTRIES: Record<string, SceneEntry> = {
       },
       detail: [
         { file: 'detail_mine.glb', objects: ['PROP_Mine_01'], radius: 2.2 },
-        {
-          file: 'detail_casing.glb',
-          objects: ['PROP_Shell_155mm_01'],
-          radius: 1.4,
-        },
       ],
     },
     definition: () => import('./munitions').then((module) => module.definition),

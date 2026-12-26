@@ -3,8 +3,8 @@
  *
  * - sweep: triangles in one frame at every viewpoint and hotspot, over the whole drag and zoom range;
  * - flight: the same for every frame of the camera flying from each view to the next;
- * - switches: at every viewpoint, the picture with the detail each plant has now against the picture with the
- *   level it has just left.
+ * - switches: at every viewpoint, the picture with the detail each plant, boulder or starfish has now against
+ *   the picture with the level it has just left.
  *
  *   npm run triangles -- --scene seagrass-meadow --device desktop
  *   npm run triangles -- --scene seagrass-meadow --device phone --base http://localhost:5199
@@ -20,6 +20,7 @@ import type {
   Mesh,
   PerspectiveCamera,
   Scene,
+  Vector3,
   WebGLRenderer,
 } from 'three';
 
@@ -44,8 +45,9 @@ const CHANNEL_TOLERANCE = 8;
 /** Most of the picture that may change when plants switch detail level. */
 const MAX_SWITCH_SHARE = 0.0005;
 
-/** The scenes with plants that change detail level. */
-const simplifies = scene === 'seagrass-meadow';
+/** The scenes with plants that change detail level, and the one whose blades do too. */
+const simplifies = scene === 'seagrass-meadow' || scene === 'munitions';
+const hasBlades = scene === 'seagrass-meadow';
 
 /** The parts of the engine this script drives, private ones included. */
 interface Engine {
@@ -85,16 +87,16 @@ async function open(browser: Browser, query: string) {
   // measure and every check would pass.
   if (simplifies)
     await page.waitForFunction(
-      () => {
+      (hasBlades) => {
         let simplified = false;
-        let blades = false;
+        let blades = !hasBlades;
         (window.__sceneEngine as unknown as Engine).scene.traverse((object) => {
           if (object.userData.simplified) simplified = true;
           if (object.name.startsWith('BLADES:')) blades = true;
         });
         return simplified && blades;
       },
-      null,
+      hasBlades,
       { timeout: 20_000 },
     );
   // From here on the script draws every frame itself.
@@ -136,7 +138,11 @@ const sweep = (page: Page, all: Stop[]) =>
     const { rig, renderer } = engine;
     const radians = Math.PI / 180;
     const samples: { triangles: number; at: string }[] = [];
-    for (const { name, viewpoint, hotspot } of all)
+    for (const { name, viewpoint, hotspot } of all) {
+      // The first frame at another chapter also draws the shadows, once. That one isn't counted.
+      engine.setView(viewpoint, hotspot, false);
+      engine.framePacer.wake();
+      engine.frame(performance.now());
       for (const yaw of [-50, -25, 0, 25, 50])
         for (const pitch of [-30, -12, 0, 8])
           for (const zoom of [0.55, 1, 1.4]) {
@@ -156,6 +162,7 @@ const sweep = (page: Page, all: Stop[]) =>
               at: `${name}, yaw ${yaw}, pitch ${pitch}, zoom ${zoom}`,
             });
           }
+    }
     return samples.sort((a, b) => b.triangles - a.triangles);
   }, all);
 
@@ -318,6 +325,30 @@ const switches = (page: Page, all: Stop[]) =>
           if (share > worst.share)
             worst = { plants: 1, share, what: mesh.name };
         }
+        // Boulders and starfish: the nearest of a mesh at each level, on the level before.
+        engine.scene.traverseVisible((object) => {
+          const detail = (object as Mesh).geometry?.userData.detail as
+            | {
+                parts: { centre: Vector3; level: number; levels: unknown[] }[];
+                list(): void;
+              }
+            | undefined;
+          if (!detail) return;
+          const near = (part: { centre: Vector3 }) =>
+            camera.position.distanceTo(part.centre);
+          const sorted = [...detail.parts].sort((a, b) => near(a) - near(b));
+          for (const level of [1, 2, 3]) {
+            const part = sorted.find((one) => one.level === level);
+            if (!part) continue;
+            part.level--;
+            detail.list();
+            const share = changed(now, picture());
+            part.level++;
+            detail.list();
+            if (share > worst.share)
+              worst = { plants: 1, share, what: `${object.name} ${level}` };
+          }
+        });
         if (worst.what) results.push({ at: name, ...worst });
       }
       return results;
@@ -333,14 +364,18 @@ const report = (pass: boolean, text: string) => {
   console.log(`${pass ? 'PASS' : 'FAIL'} ${text}`);
 };
 
-const browser = await chromium.launch({
-  channel: 'chromium',
-  args: [
-    ...(process.platform === 'darwin' ? ['--use-angle=metal'] : []),
-    '--ignore-gpu-blocklist',
-    '--enable-gpu',
-  ],
-});
+const launch = () =>
+  chromium.launch({
+    channel: 'chromium',
+    args: [
+      ...(process.platform === 'darwin' ? ['--use-angle=metal'] : []),
+      '--ignore-gpu-blocklist',
+      '--enable-gpu',
+    ],
+  });
+const browser = await launch();
+// Its own browser: after the sweep, the first one can take minutes to open another page.
+const flying = await launch();
 try {
   const still = await open(browser, '?clock=12.5');
   const all = await stops(still);
@@ -354,7 +389,7 @@ try {
   for (const { triangles, at } of samples.slice(0, 5))
     console.log(`       ${count(triangles)}  ${at}`);
 
-  const moving = await open(browser, '');
+  const moving = await open(flying, '');
   const { triangles, at, frames } = await flight(moving, all);
   report(
     triangles <= LIMIT,
@@ -367,6 +402,6 @@ try {
       `switch: ${at}, ${what} (${plants}): ${percent(share)} of the picture changes`,
     );
 } finally {
-  await browser.close();
+  await Promise.all([browser.close(), flying.close()]);
 }
 if (failed) process.exitCode = 1;

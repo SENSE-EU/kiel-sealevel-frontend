@@ -68,3 +68,21 @@ _Avoid_: section, zone
 **Detail pack**:
 A part of a scene package with close-up textures for a few objects, fetched only when the camera gets near them.
 _Avoid_: LOD, hi-res pack
+
+### In the munitions scene
+
+**Casing**:
+The metal body of a dumped artillery round, intact or burst. The burst one is what hotspot 2 is about.
+_Avoid_: shell (it also means a mussel's), mine, bomb
+
+**Mine**:
+The round, horned sea mine in its own chapter, 20 m from the casings.
+_Avoid_: using it for any dumped munition
+
+**Mussel**:
+One blue mussel growing on a casing, the mine or the sea floor.
+_Avoid_: shell, seashell
+
+**Sugar kelp**:
+The tall, single-bladed brown seaweed, the tallest plant in the scene.
+_Avoid_: grass, leafy grass, seagrass (that is the meadow scene's plant)
